@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import db  # noqa: E402
 from processing import compute_stats, process_reading  # noqa: E402
+from peak_model import analyse_peaks  # noqa: E402
 
 API_KEY = os.getenv("API_KEY", "change-me-device-key")
 MQTT_ENABLED = os.getenv("MQTT_ENABLED", "1") == "1"
@@ -61,6 +62,8 @@ class Reading(BaseModel):
     co_ppm_max: Optional[float] = None
     co_mv: Optional[float] = None
     rs_r0: Optional[float] = None
+    co_adc: Optional[int] = Field(None, ge=0, le=4095)
+    sensor_fault: Optional[str] = None
     temp_c: Optional[float] = Field(None, ge=-40, le=125)
     humidity: Optional[float] = Field(None, ge=0, le=100)
     heat_index: Optional[float] = None
@@ -185,6 +188,14 @@ def hourly(device_id: str, hours: int = Query(48, gt=0, le=24 * 90)):
 def stats(device_id: str, hours: float = Query(24, gt=0, le=24 * 31)):
     with db.connect() as conn:
         return compute_stats(conn, device_id, hours)
+
+
+@app.get("/api/patterns", tags=["processing"])
+def patterns(device_id: str, days: float = Query(7, gt=0, le=90),
+             high_ppm: Optional[float] = Query(None, gt=0, description="override the adaptive 'elevated' threshold")):
+    """Time-of-day model: when CO is usually highest, how many times, and the next expected peak."""
+    with db.connect() as conn:
+        return analyse_peaks(conn, device_id, days, high_ppm)
 
 
 @app.get("/api/alerts", tags=["read"])

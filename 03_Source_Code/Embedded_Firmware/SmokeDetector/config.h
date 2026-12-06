@@ -47,7 +47,17 @@
 #define PIN_MQ7_HEATER   -1   // GPIO driving a MOSFET for MQ-7 heater cycling. -1 = heater always on (normal module)
 
 // ---------------- MQ-7 calibration ----------------
-#define ADC_DIVIDER_RATIO     1.5f    // (R1+R2)/R2 = (10k+20k)/20k. Set 1.0 if no divider (NOT recommended)
+// ESP32-S3 ADC: 12-bit (0..4095), read as calibrated millivolts, max ~3100 mV at the pin.
+// ADC_DIVIDER_RATIO converts GPIO4 millivolts back to the MQ-7 AO voltage:
+//   10k (AO->GPIO4) + 20k (GPIO4->GND)  -> 1.5
+//   10k + 10k                           -> 2.0
+//   AO wired straight to GPIO4          -> 1.0  (anything above ~3.1 V then clips = "adc_saturated")
+// !! Current prototype: AO wired STRAIGHT to GPIO4 -> 1.0. The MQ-7 module runs on 5 V, so AO
+// !! can exceed the ESP32-S3's 3.6 V pin limit at high CO. Fit the 10k/20k divider and set 1.5.
+#define ADC_DIVIDER_RATIO     1.0f
+#define MQ7_MIN_PIN_MV        30.0f   // below this at GPIO4 = sensor not connected
+#define MQ7_MAX_PIN_MV        3050.0f // above this = ADC clipping, add/adjust the divider
+#define R0_NVS_KEY            "r0v3"  // change the key to force a fresh calibration (v3: divider 1.5 -> 1.0)
 #define MQ7_VC                5.0f    // MQ-7 circuit supply voltage
 #define MQ7_RL_KOHM           10.0f   // load resistor on the module (most blue modules: 10k, some: 1k)
 #define MQ7_CLEAN_AIR_RATIO   27.5f   // Rs/R0 in clean air (datasheet curve)
@@ -61,6 +71,7 @@
 #define CO_WARN_PPM           35.0f
 #define CO_DANGER_PPM         100.0f
 #define CO_HYST_PPM           5.0f    // hysteresis so the alarm doesn't flicker at the threshold
+#define ESCALATE_SAMPLES      3       // consecutive readings (x 2 s) needed before raising the level
 #define HEAT_ALARM_C          50.0f   // DHT22: absolute temperature that raises a heat warning
 #define HEAT_RISE_C           8.0f    // DHT22: rise within 2 minutes that raises a heat warning
 

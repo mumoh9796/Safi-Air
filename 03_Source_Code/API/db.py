@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS readings (
     uptime_s     INTEGER,
     co_ppm       REAL, co_ppm_min REAL, co_ppm_max REAL,
     co_mv        REAL, rs_r0 REAL,
+    co_adc       INTEGER,                   -- raw 12-bit ADC count (0..4095)
+    sensor_fault TEXT,                      -- ok | no_signal | adc_saturated
     temp_c       REAL, humidity REAL, heat_index REAL,
     level        TEXT,
     heat_alert   INTEGER, dht_ok INTEGER, mq7_ready INTEGER,
@@ -68,7 +70,7 @@ CREATE TABLE IF NOT EXISTS hourly_stats (
 """
 
 READING_FIELDS = [
-    "co_ppm", "co_ppm_min", "co_ppm_max", "co_mv", "rs_r0", "temp_c", "humidity",
+    "co_ppm", "co_ppm_min", "co_ppm_max", "co_mv", "rs_r0", "co_adc", "sensor_fault", "temp_c", "humidity",
     "heat_index", "level", "heat_alert", "dht_ok", "mq7_ready", "rssi", "heap_free",
     "fs_used", "via", "event", "uptime_s",
 ]
@@ -83,9 +85,19 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+MIGRATIONS = [  # columns added after the first release; applied once to older databases
+    ("readings", "co_adc", "INTEGER"),
+    ("readings", "sensor_fault", "TEXT"),
+]
+
+
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, col, typ in MIGRATIONS:
+            cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
 
 
 def write_lock() -> threading.Lock:

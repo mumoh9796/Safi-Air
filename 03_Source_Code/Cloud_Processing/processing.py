@@ -52,7 +52,8 @@ def process_reading(conn: sqlite3.Connection, r: dict) -> None:
         )
 
     # 2) server-side safety net: cloud thresholds stricter than what the device reported
-    cloud_level = classify(r.get("co_ppm"), r.get("temp_c")) if r.get("mq7_ready", True) else "normal"
+    sensor_ok = r.get("mq7_ready", True) and (r.get("sensor_fault") in (None, "ok"))
+    cloud_level = classify(r.get("co_ppm"), r.get("temp_c")) if sensor_ok else "normal"
     if LEVEL_RANK[cloud_level] > LEVEL_RANK.get(device_level, 0):
         recent = conn.execute(
             "SELECT 1 FROM alerts WHERE device_id=? AND source='cloud' AND level=? AND ts > ?",

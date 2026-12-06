@@ -1,7 +1,7 @@
 // CO Monitor dashboard - polls the REST API (same origin) and renders tiles, charts, stats, alerts.
 const API = "";                // same server that hosts this page
 const $ = (id) => document.getElementById(id);
-let device = null, hours = 24, coChart, envChart;
+let device = null, hours = 24, coChart, envChart, patChart;
 
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? "--" : Number(v).toFixed(d));
@@ -42,6 +42,48 @@ function makeCharts() {
       y: { position: "left", ticks: { color: text }, grid: { color: grid }, title: { display: true, text: "°C", color: text } },
       y1: { position: "right", min: 0, max: 100, ticks: { color: text }, grid: { drawOnChartArea: false }, title: { display: true, text: "%RH", color: text } } } },
   });
+}
+
+function makePatChart() {
+  const grid = css("--border"), text = css("--muted");
+  patChart = new Chart($("patChart"), {
+    data: { labels: [...Array(24).keys()].map((h) => String(h).padStart(2, "0")), datasets: [
+      { type: "bar", label: "Times CO was high (days)", data: [], backgroundColor: [], yAxisID: "y", order: 2 },
+      { type: "line", label: "Average CO (ppm)", data: [], borderColor: css("--accent"), pointRadius: 2, tension: .3, yAxisID: "y1", order: 1 },
+    ] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { color: text, boxWidth: 12 } },
+        tooltip: { callbacks: { title: (it) => `${it[0].label}:00 – ${it[0].label}:59` } } },
+      scales: {
+        x: { ticks: { color: text }, grid: { display: false }, title: { display: true, text: "Hour of day (local time)", color: text } },
+        y: { beginAtZero: true, ticks: { color: text, precision: 0 }, grid: { color: grid }, title: { display: true, text: "times high (days)", color: text } },
+        y1: { position: "right", beginAtZero: true, ticks: { color: text }, grid: { drawOnChartArea: false }, title: { display: true, text: "ppm", color: text } } } },
+  });
+}
+
+async function refreshPatterns() {
+  if (!device) return;
+  const days = Math.max(7, Math.ceil(hours / 24));
+  const p = await get(`/api/patterns?device_id=${encodeURIComponent(device)}&days=${days}`);
+  $("pat-summary").textContent = p.summary;
+  if (p.status === "insufficient_data") { $("pat-meta").textContent = ""; return; }
+  $("pat-meta").textContent = `last ${p.days_covered} day(s) · "high" = CO ≥ ${p.threshold_ppm} ppm (background ${p.baseline_median_ppm} ppm)` +
+    (p.status === "low_confidence" ? " · low confidence: less than 2 days of data" : "");
+  const w = p.peak_window, inWin = (h) => w && ((h - w.start_hour + 24) % 24) < 3;
+  patChart.data.datasets[0].data = p.hourly_profile.map((x) => x.times_high);
+  patChart.data.datasets[0].backgroundColor = p.hourly_profile.map((x) => inWin(x.hour) ? css("--danger") : css("--warn") + "99");
+  patChart.data.datasets[1].data = p.hourly_profile.map((x) => x.co_avg);
+  patChart.update();
+  $("pat-top").innerHTML = p.top_hours.map((t) => `<tr><td>${t.label}</td><td>${t.times_high}</td><td>${t.times_alarm}</td>
+    <td>${fmt(t.co_avg)} ppm</td><td>${fmt(t.co_max)} ppm</td><td>${t.probability == null ? "--" : Math.round(t.probability * 100) + "%"}</td></tr>`).join("");
+  const n = p.next_peak;
+  $("pat-next").innerHTML = `
+    <dt>Peak window</dt><dd>${w ? `${w.start} – ${w.end}` : "--"}</dd>
+    <dt>Next expected peak</dt><dd>${n.label} (in ${n.in_hours} h)</dd>
+    <dt>Chance of high CO then</dt><dd>${Math.round((n.episode_probability || 0) * 100)}%</dd>
+    <dt>Expected CO then</dt><dd>${fmt(n.expected_co)} ppm</dd>
+    <dt>Episodes analysed</dt><dd>${p.episodes_total} (${p.alarm_episodes_total} reached alarm level)</dd>
+    <dt>Busiest weekday</dt><dd>${Object.entries(p.episodes_by_weekday).sort((a, b) => b[1] - a[1])[0].join(" · ")} episodes</dd>`;
 }
 
 async function loadDevices() {
@@ -153,11 +195,13 @@ document.addEventListener("click", async (e) => {
   }
   if (ackId) { const r = await post(`/api/alerts/${ackId}/ack`); if (r && r.ok) refreshHistory(); }
 });
-$("device").addEventListener("change", () => { device = $("device").value; refreshLatest(); refreshHistory(); });
+$("device").addEventListener("change", () => { device = $("device").value; refreshLatest(); refreshHistory(); refreshPatterns(); });
 $("range").addEventListener("change", () => { hours = +$("range").value; refreshHistory(); });
 
 async function tick(fn) { try { await fn(); } catch (err) { console.warn(err); } }
 makeCharts();
-tick(refreshLatest).then(() => tick(refreshHistory));
+makePatChart();
+tick(refreshLatest).then(() => { tick(refreshHistory); tick(refreshPatterns); });
 setInterval(() => tick(refreshLatest), 5000);
 setInterval(() => tick(refreshHistory), 15000);
+setInterval(() => tick(refreshPatterns), 60000);

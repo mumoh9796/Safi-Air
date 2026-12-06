@@ -42,5 +42,5 @@ Write-Host "== Upload OK. Waiting for the board to reboot... ==" -ForegroundColo
 Start-Sleep -Seconds 3
 $mon = Find-Bootloader
 if (-not $mon) { $mon = $Port }
-Write-Host "== Serial monitor on $mon (Ctrl+C to stop). Commands: s c t m x ==" -ForegroundColor Cyan
-& $cli monitor -p $mon -c baudrate=115200
+# monitor.ps1 doesn't toggle DTR/RTS (arduino-cli monitor can hold the S3 in reset) and auto-reconnects
+& (Join-Path $PSScriptRoot 'monitor.ps1') -Port $mon

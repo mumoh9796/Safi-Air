@@ -42,6 +42,9 @@ main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; display: grid; gap
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: .9rem; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.insight { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg); line-height: 1.45; }
+.pat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 14px; }
+.pat-grid h3 { font-size: .9rem; margin: 0 0 8px; color: var(--muted); font-weight: 500; }
 .cmds { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .hint { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
 .table-wrap { overflow-x: auto; }

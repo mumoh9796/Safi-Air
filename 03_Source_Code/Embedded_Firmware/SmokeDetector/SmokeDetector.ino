@@ -58,7 +58,9 @@ QueueHandle_t recordQueue;
 
 bool dfOk = false, fsOk = false;
 float r0 = 0;                       // MQ-7 sensor resistance in clean air (kOhm)
-float coEma = NAN, coRaw = 0, coMv = 0, rsR0 = 0;
+float coEma = NAN, coRaw = 0, coMv = 0, coPinMv = 0, rsR0 = 0;
+uint16_t coAdc = 0;                 // raw 12-bit ADC count (0..4095)
+uint8_t mq7Fault = 0;               // 0 ok, 1 no signal, 2 ADC saturated
 float tempC = NAN, hum = NAN, heatIdx = NAN;
 bool dhtOk = false, mq7Ready = false, heatAlert = false;
 float tempHistory[12];              // one value per 10 s -> 2 minutes
@@ -118,9 +120,14 @@ static void setLed(uint8_t r, uint8_t g, uint8_t b) {
 // =====================================================================
 //  MQ-7  (edge preprocessing: trimmed mean -> Rs -> ppm -> EMA)
 // =====================================================================
+// The ESP32-S3 ADC is 12-bit: analogRead() gives 0..4095 (not 0..1023 like an Uno).
+// analogReadMilliVolts() converts that to calibrated millivolts at the pin
+// (0..~3100 mV at 11 dB attenuation) using the chip's factory eFuse calibration,
+// which is more accurate than raw*3300/4095 because the ESP32 ADC is non-linear.
 static float readMq7Millivolts() {
   uint32_t v[MQ7_SAMPLES];
   for (int i = 0; i < MQ7_SAMPLES; i++) { v[i] = analogReadMilliVolts(PIN_MQ7_AO); delayMicroseconds(500); }
+  coAdc = analogRead(PIN_MQ7_AO);                // raw 0..4095, for display/diagnostics
   // insertion sort, then drop the 3 lowest and 3 highest (spike rejection)
   for (int i = 1; i < MQ7_SAMPLES; i++) {
     uint32_t k = v[i]; int j = i - 1;
@@ -129,8 +136,17 @@ static float readMq7Millivolts() {
   }
   uint32_t sum = 0; int n = 0;
   for (int i = 3; i < MQ7_SAMPLES - 3; i++) { sum += v[i]; n++; }
-  return (float)sum / n * ADC_DIVIDER_RATIO;   // millivolts at the module's AO pin
+  coPinMv = (float)sum / n;                      // millivolts at GPIO4
+  return coPinMv * ADC_DIVIDER_RATIO;            // millivolts at the module's AO pin
 }
+
+// 0 = ok, 1 = no signal (sensor unplugged / AO not wired), 2 = ADC saturated (AO > ~3.1 V: add the divider)
+static uint8_t mq7FaultFromPin(float pinMv) {
+  if (pinMv < MQ7_MIN_PIN_MV) return 1;
+  if (pinMv > MQ7_MAX_PIN_MV) return 2;
+  return 0;
+}
+static const char* faultName(uint8_t f) { return f == 1 ? "no_signal" : (f == 2 ? "adc_saturated" : "ok"); }
 
 static float mvToRs(float mv) {               // kOhm
   float v = mv / 1000.0f;
@@ -144,15 +160,33 @@ static float ratioToPpm(float ratio) {
   return constrain(ppm, 0.0f, 2000.0f);
 }
 
-static void calibrateR0() {
+// Calibrate in clean air. Refuses (keeps the old R0) if the signal is missing,
+// saturated or unstable, so noise on an unplugged pin can never become the baseline.
+static bool calibrateR0() {
   Serial.println(F("[MQ7] Calibrating R0 - keep the sensor in CLEAN air..."));
   setLed(0, 0, 40);
-  float sum = 0;
-  for (int i = 0; i < 40; i++) { sum += mvToRs(readMq7Millivolts()); delay(100); }
-  r0 = (sum / 40.0f) / MQ7_CLEAN_AIR_RATIO;
-  prefsCore.putFloat("r0", r0);
+  float sumRs = 0, minMv = 1e9, maxMv = 0;
+  for (int i = 0; i < 40; i++) {
+    float mv = readMq7Millivolts();
+    sumRs += mvToRs(mv);
+    minMv = min(minMv, coPinMv); maxMv = max(maxMv, coPinMv);
+    delay(100);
+  }
+  uint8_t fault = mq7FaultFromPin((minMv + maxMv) / 2);
+  if (fault) {
+    Serial.printf("[MQ7] Calibration REFUSED: %s (GPIO4 %.0f-%.0f mV, raw ADC %u/4095). Check wiring.\n",
+                  faultName(fault), minMv, maxMv, coAdc);
+    return false;
+  }
+  if (maxMv - minMv > 150) {
+    Serial.printf("[MQ7] Calibration REFUSED: signal unstable (%.0f-%.0f mV). Let the heater warm up and retry ('c').\n", minMv, maxMv);
+    return false;
+  }
+  r0 = (sumRs / 40.0f) / MQ7_CLEAN_AIR_RATIO;
+  prefsCore.putFloat(R0_NVS_KEY, r0);
   coEma = NAN;
-  Serial.printf("[MQ7] R0 = %.3f kOhm (saved to NVS)\n", r0);
+  Serial.printf("[MQ7] R0 = %.3f kOhm at %.0f mV on GPIO4 (raw %u/4095), saved\n", r0, (minMv + maxMv) / 2, coAdc);
+  return true;
 }
 
 // ---- optional heater cycling (only if a MOSFET drives the heater) ----
@@ -222,9 +256,27 @@ static void updateLed(uint32_t now) {
 static void sampleMq7(uint32_t now) {
   if (now - bootMs < MQ7_WARMUP_MS) { mq7Ready = false; return; }
   if (!heaterReadWindow) return;                  // hold last value outside the read window
-  if (r0 <= 0) calibrateR0();                     // first boot: auto-calibrate (assumes clean air)
 
-  coMv  = readMq7Millivolts();
+  coMv = readMq7Millivolts();
+  uint8_t fault = mq7FaultFromPin(coPinMv);
+  if (fault != mq7Fault) {
+    mq7Fault = fault;
+    if (fault == 1) Serial.printf("[MQ7] SENSOR FAULT: no signal (GPIO4 %.0f mV, raw %u/4095) - CO alarm paused, check wiring\n", coPinMv, coAdc);
+    else if (fault == 2) Serial.printf("[MQ7] OVER RANGE: ADC at full scale (GPIO4 %.0f mV, raw %u/4095) - treated as DANGER (fail-safe)\n", coPinMv, coAdc);
+    else       Serial.println(F("[MQ7] signal OK"));
+  }
+  if (fault == 1) { mq7Ready = false; coEma = NAN; return; }   // no signal: never alarm on an unplugged sensor
+  if (fault == 2 && r0 > 0) {
+    // FAIL-SAFE: a calibrated sensor driving the ADC to full scale means gas far above
+    // the measurable range, so treat it as danger instead of ignoring it.
+    coRaw = coEma = CO_DANGER_PPM; mq7Ready = true;
+    if (level != LVL_DANGER) { Level prev = level; level = LVL_DANGER; onLevelChange(prev, LVL_DANGER); }
+    return;
+  }
+  if (fault == 2) { mq7Ready = false; return; }             // saturated before any calibration: wiring problem
+
+  if (r0 <= 0 && !calibrateR0()) { mq7Ready = false; return; }  // first boot: auto-calibrate (clean air)
+
   rsR0  = mvToRs(coMv) / r0;
   coRaw = ratioToPpm(rsR0);
   coEma = isnan(coEma) ? coRaw : 0.3f * coRaw + 0.7f * coEma;    // exponential moving average
@@ -233,7 +285,14 @@ static void sampleMq7(uint32_t now) {
   winSum += coEma; winN++;
   winMin = min(winMin, coEma); winMax = max(winMax, coEma);
 
+  // escalate only after ESCALATE_SAMPLES consecutive readings agree (rejects single spikes);
+  // de-escalation follows the hysteresis immediately
+  static uint8_t upCount = 0;
   Level next = classify(coEma, level, heatAlert);
+  if (next > level) {
+    if (++upCount < ESCALATE_SAMPLES) return;
+  }
+  upCount = 0;
   if (next != level) { Level prev = level; level = next; onLevelChange(prev, next); }
 }
 
@@ -281,7 +340,7 @@ static void enqueueRecord(bool event, uint8_t prevLevel) {
   r.coPpm = mq7Ready ? coEma : NAN;
   r.coMin = winN ? winMin : r.coPpm;
   r.coMax = winN ? winMax : r.coPpm;
-  r.coMv = coMv; r.rsR0 = rsR0;
+  r.coMv = coMv; r.rsR0 = rsR0; r.coAdc = coAdc; r.mq7Fault = mq7Fault;
   r.tempC = tempC; r.hum = hum; r.heatIndex = heatIdx;
   r.level = level; r.prevLevel = prevLevel; r.event = event;
   r.heatAlert = heatAlert; r.dhtOk = dhtOk; r.mq7Ready = mq7Ready;
@@ -304,6 +363,8 @@ static String recordToJson(const Record& r, const char* via) {
   d["uptime_s"] = r.uptimeS;
   addNum(d, "co_ppm", r.coPpm); addNum(d, "co_ppm_min", r.coMin); addNum(d, "co_ppm_max", r.coMax);
   addNum(d, "co_mv", r.coMv, 0); addNum(d, "rs_r0", r.rsR0, 3);
+  d["co_adc"] = r.coAdc;
+  d["sensor_fault"] = faultName(r.mq7Fault);
   addNum(d, "temp_c", r.tempC, 1); addNum(d, "humidity", r.hum, 1); addNum(d, "heat_index", r.heatIndex, 1);
   d["level"] = levelName(r.level);
   if (r.event) { d["event"] = "level_change"; d["prev_level"] = levelName(r.prevLevel); }
@@ -563,7 +624,9 @@ static void netTask(void*) {
 // =====================================================================
 static void printStatus() {
   Serial.println(F("---------------- STATUS ----------------"));
-  Serial.printf("CO  : %.1f ppm (raw %.1f, %.0f mV, Rs/R0 %.3f, R0 %.2fk) ready=%d\n", coEma, coRaw, coMv, rsR0, r0, mq7Ready);
+  Serial.printf("CO  : %.1f ppm (unfiltered %.1f) ready=%d fault=%s\n", coEma, coRaw, mq7Ready, faultName(mq7Fault));
+  Serial.printf("ADC : raw %u/4095 | GPIO4 %.0f mV | AO %.0f mV (x%.2f divider) | Rs/R0 %.3f | R0 %.2f kOhm\n",
+                coAdc, coPinMv, coMv, ADC_DIVIDER_RATIO, rsR0, r0);
   Serial.printf("DHT : %.1f C  %.1f %%RH  HI %.1f  ok=%d heatAlert=%d\n", tempC, hum, heatIdx, dhtOk, heatAlert);
   Serial.printf("LVL : %s  muted=%d  DFPlayer=%d\n", levelName(level), muted(), dfOk);
   Serial.printf("WIFI: %s  SSID=%s  IP=%s  setup hotspot=%s\n", WiFi.isConnected() ? "connected" : "not connected",
@@ -625,7 +688,7 @@ void setup() {
 
   prefsCore.begin("core", false);
   prefsNet.begin("queue", false);
-  r0 = prefsCore.getFloat("r0", 0);
+  r0 = prefsCore.getFloat(R0_NVS_KEY, 0);         // new key: old R0 values (calibrated on noise) are ignored
   seq = prefsCore.getUInt("seq", 0);               // resume after the last reserved block
   seqCeiling = seq + SEQ_SAVE_STEP;
   prefsCore.putUInt("seq", seqCeiling);

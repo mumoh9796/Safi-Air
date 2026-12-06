@@ -96,6 +96,11 @@ You can make the voice clips with any free text-to-speech website and save them 
 
 **Serial commands:** `s` status · `c` calibrate · `t` test sound · `m` mute · `x` clear flash buffer · `w` Wi-Fi setup hotspot · `r` forget Wi-Fi
 
+**ADC and sensor checks:** the ESP32-S3 ADC is 12-bit (raw 0–4095, not 0–1023 like an Arduino Uno). The firmware reads it with `analogReadMilliVolts()`, which applies the chip's factory calibration and gives millivolts at GPIO4 (0 to about 3100 mV). The `s` status line shows all three: raw count, GPIO4 mV, and AO mV after `ADC_DIVIDER_RATIO`. Set that ratio to match your wiring: 1.5 for 10k/20k, 2.0 for 10k/10k, 1.0 for a direct connection.
+- If GPIO4 is below 30 mV the sensor is reported as `no_signal` and the CO alarm pauses (an unplugged sensor never gives a false alarm). Above 3050 mV it is `adc_saturated`: on a calibrated sensor this means gas above the measurable range, so it is treated as **danger** (fail-safe).
+- Calibration (`c`) is refused if the signal is missing, saturated or unstable, so noise on an unplugged pin can't become the clean-air baseline.
+- A level only goes up after 3 readings in a row (6 s) agree, which rejects single spikes.
+
 **Testing the alarm safely:** never generate CO indoors (no burning, no car exhaust). To check the threshold logic, temporarily lower `CO_WARN_PPM` / `CO_DANGER_PPM` in `config.h` (e.g. to 5 / 10 ppm) so normal sensor drift or breathing on it triggers the levels. For the demo, use the *Test sound* button and `simulate_device.py`.
 
 ## 4. Cloud (API + MQTT ingest + processing + dashboard)
@@ -115,7 +120,18 @@ python -m uvicorn main:app --app-dir API --host 0.0.0.0 --port 8000
 ```powershell
 python Cloud_Processing/simulate_device.py --mode http --fast --minutes 30
 python Cloud_Processing/simulate_device.py --mode mixed --minutes 5     # MQTT + HTTP + offline batch, real time
+python Cloud_Processing/generate_history.py --days 7                    # a week of daily cooking/jiko pattern for the peak model
 ```
+
+### Time-of-day peak model (`Cloud_Processing/peak_model.py`)
+This model answers *"at what time of day is CO usually highest, and how often?"* It is shown in the dashboard panel *When is CO highest?* and served at `GET /api/patterns`.
+1. **Clean:** only valid readings are used (sensor ready, no sensor fault).
+2. **Adaptive "high" threshold:** `max(90th percentile, median + 3·MAD, median + 2 ppm)`, meaning clearly above this room's own background. Readings of 35 ppm or more also count as *alarm* level.
+3. **Times high:** for each hour 0–23 (local time, UTC+3), the number of **days** on which CO was high during that hour. One cooking session counts as one time, not hundreds of readings. Episodes (consecutive high readings) are also counted by start hour and weekday.
+4. **Ranking:** hours are ranked by times high, then by average CO. The busiest 3-hour window (including windows that cross midnight) is found the same way.
+5. **Forecast:** expected CO and the chance of a high period for each of the next 24 hours, using the hourly profile smoothed with its neighbouring hours. It names the next expected peak.
+
+Example result on a simulated week: *"CO is most often high between 18:00 and 21:00: high on 7 of 7 days, reaching alarm level on 3 of them … Most frequent single hour: 19:00 … Next expected peak: around 19:00 (89% chance)."* With less than 2 days of data the result is marked low confidence.
 
 ### API
 | Method | Endpoint | Purpose |
@@ -126,6 +142,7 @@ python Cloud_Processing/simulate_device.py --mode mixed --minutes 5     # MQTT +
 | GET | `/api/readings/latest?device_id=` | latest reading |
 | GET | `/api/stats?device_id=&hours=` | analytics: avg/max, 8-h TWA, trend, anomalies, time per level, delivery path stats |
 | GET | `/api/hourly?device_id=` | hourly aggregates |
+| GET | `/api/patterns?device_id=&days=7[&high_ppm=]` | time-of-day peak model: peak window, top hours, times high, 24 h forecast |
 | GET | `/api/alerts` · POST `/api/alerts/{id}/ack` 🔑 | alert log / acknowledge |
 | POST | `/api/devices/{id}/command` 🔑 | `silence`, `test`, `calibrate`, `clear_queue` sent over MQTT |
 | GET | `/api/devices`, `/api/health`, `/api/export.csv` | device status, server health, CSV export |
