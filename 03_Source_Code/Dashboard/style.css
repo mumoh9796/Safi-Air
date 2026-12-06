@@ -24,7 +24,7 @@ main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; display: grid; gap
 .banner.danger { background: var(--danger); color: #fff; animation: pulse 1s infinite alternate; }
 .hidden { display: none; }
 @keyframes pulse { from { opacity: 1; } to { opacity: .75; } }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; }
 .tile, .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
 .tile { display: grid; gap: 2px; }
 .tile .label { color: var(--muted); font-size: .85rem; }
@@ -38,12 +38,13 @@ main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; display: grid; gap
 .card h2 { margin: 0 0 12px; font-size: 1rem; }
 .card h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .chart { position: relative; height: 280px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.grid2 > *, .pat-grid > *, main > * { min-width: 0; }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: .9rem; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .insight { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg); line-height: 1.45; }
-.pat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 14px; }
+.pat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-top: 14px; }
 .pat-grid h3 { font-size: .9rem; margin: 0 0 8px; color: var(--muted); font-weight: 500; }
 .cmds { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .hint { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
