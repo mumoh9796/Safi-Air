@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CO Monitor Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>CO &amp; Smoke Monitor</h1>
+    <p class="sub">MQ-7 + DHT22 · ESP32-S3 · MQTT + HTTP</p>
+  </div>
+  <div class="controls">
+    <select id="device" aria-label="Device"></select>
+    <select id="range" aria-label="Time range">
+      <option value="1">Last 1 h</option>
+      <option value="6">Last 6 h</option>
+      <option value="24" selected>Last 24 h</option>
+      <option value="168">Last 7 days</option>
+    </select>
+    <a id="csv" class="btn ghost" href="#">Export CSV</a>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<main>
+  <section class="tiles">
+    <div class="tile" id="tile-co"><span class="label">Carbon monoxide</span><span class="value" id="co">--</span><span class="unit">ppm</span><span class="foot" id="co-level">--</span></div>
+    <div class="tile"><span class="label">Temperature</span><span class="value" id="temp">--</span><span class="unit">°C</span><span class="foot" id="hi">heat index --</span></div>
+    <div class="tile"><span class="label">Humidity</span><span class="value" id="hum">--</span><span class="unit">%RH</span><span class="foot" id="dht">sensor --</span></div>
+    <div class="tile"><span class="label">Device</span><span class="value small" id="status">--</span><span class="unit" id="lastseen"></span><span class="foot" id="link">--</span></div>
+  </section>
+
+  <section class="card wide">
+    <h2>CO concentration <small>warning 35 ppm · danger 100 ppm</small></h2>
+    <div class="chart"><canvas id="coChart"></canvas></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Temperature &amp; humidity</h2>
+    <div class="chart"><canvas id="envChart"></canvas></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Cloud analytics <small id="stats-range"></small></h2>
+      <dl class="stats" id="stats"></dl>
+    </div>
+    <div class="card">
+      <h2>Delivery &amp; device health</h2>
+      <dl class="stats" id="health"></dl>
+      <div class="cmds">
+        <button data-cmd="silence">Silence alarm</button>
+        <button data-cmd="test">Test sound</button>
+        <button data-cmd="calibrate">Recalibrate</button>
+      </div>
+      <p class="hint" id="cmd-msg">Commands are sent to the device over MQTT and need the API key.</p>
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>Alert log</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Time</th><th>Level</th><th>From</th><th>CO</th><th>Temp</th><th>Reason</th><th>Source</th><th></th></tr></thead>
+        <tbody id="alerts"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

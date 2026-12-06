@@ -1,0 +1,23 @@
+# Arduino / ESP32 build output
+**/build/
+*.elf
+*.map
+
+# Local database and runtime data
+03_Source_Code/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
