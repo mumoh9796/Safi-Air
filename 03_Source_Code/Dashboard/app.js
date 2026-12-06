@@ -106,7 +106,10 @@ async function refreshLatest() {
   const cloudLvl = r.co_ppm >= 100 ? "danger" : r.co_ppm >= 35 || r.temp_c >= 50 ? "warning" : "normal";
   const lvl = rank[cloudLvl] > rank[r.level || "normal"] ? cloudLvl : (r.level || "normal");
   $("co").textContent = fmt(r.co_ppm, 1);
-  $("co-level").innerHTML = `<span class="pill ${lvl}">${lvl.toUpperCase()}</span>${r.heat_alert ? ' <span class="pill warning">HEAT</span>' : ""}`;
+  const faultMsg = { no_signal: "MQ-7 NOT CONNECTED · check AO/VCC wiring", adc_saturated: "MQ-7 OVER RANGE · treated as danger" }[r.sensor_fault];
+  $("co-level").innerHTML = faultMsg
+    ? `<span class="pill ${r.sensor_fault === "adc_saturated" ? "danger" : "warning"}">${faultMsg}</span>`
+    : `<span class="pill ${lvl}">${lvl.toUpperCase()}</span>${r.heat_alert ? ' <span class="pill warning">HEAT</span>' : ""}`;
   $("tile-co").className = "tile " + lvl;
   $("temp").textContent = fmt(r.temp_c);
   $("hum").textContent = fmt(r.humidity);

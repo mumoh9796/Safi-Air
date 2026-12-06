@@ -97,7 +97,7 @@ You can make the voice clips with any free text-to-speech website and save them 
 **Serial commands:** `s` status · `c` calibrate · `t` test sound · `m` mute · `x` clear flash buffer · `w` Wi-Fi setup hotspot · `r` forget Wi-Fi
 
 **ADC and sensor checks:** the ESP32-S3 ADC is 12-bit (raw 0–4095, not 0–1023 like an Arduino Uno). The firmware reads it with `analogReadMilliVolts()`, which applies the chip's factory calibration and gives millivolts at GPIO4 (0 to about 3100 mV). The `s` status line shows all three: raw count, GPIO4 mV, and AO mV after `ADC_DIVIDER_RATIO`. Set that ratio to match your wiring: 1.5 for 10k/20k, 2.0 for 10k/10k, 1.0 for a direct connection.
-- If GPIO4 is below 30 mV the sensor is reported as `no_signal` and the CO alarm pauses (an unplugged sensor never gives a false alarm). Above 3050 mV it is `adc_saturated`: on a calibrated sensor this means gas above the measurable range, so it is treated as **danger** (fail-safe).
+- If GPIO4 is below 200 mV the sensor is reported as `no_signal` (a floating, unplugged pin reads about 60–100 mV) and the CO alarm pauses (an unplugged sensor never gives a false alarm). Above 3050 mV it is `adc_saturated`: on a calibrated sensor this means gas above the measurable range, so it is treated as **danger** (fail-safe).
 - Calibration (`c`) is refused if the signal is missing, saturated or unstable, so noise on an unplugged pin can't become the clean-air baseline.
 - A level only goes up after 3 readings in a row (6 s) agree, which rejects single spikes.
 

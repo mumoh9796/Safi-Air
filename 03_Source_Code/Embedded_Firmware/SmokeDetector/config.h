@@ -55,7 +55,7 @@
 // !! Current prototype: AO wired STRAIGHT to GPIO4 -> 1.0. The MQ-7 module runs on 5 V, so AO
 // !! can exceed the ESP32-S3's 3.6 V pin limit at high CO. Fit the 10k/20k divider and set 1.5.
 #define ADC_DIVIDER_RATIO     1.0f
-#define MQ7_MIN_PIN_MV        30.0f   // below this at GPIO4 = sensor not connected
+#define MQ7_MIN_PIN_MV        200.0f  // below this at GPIO4 = sensor not connected (a floating pin reads ~60-100 mV)
 #define MQ7_MAX_PIN_MV        3050.0f // above this = ADC clipping, add/adjust the divider
 #define R0_NVS_KEY            "r0v3"  // change the key to force a fresh calibration (v3: divider 1.5 -> 1.0)
 #define MQ7_VC                5.0f    // MQ-7 circuit supply voltage
