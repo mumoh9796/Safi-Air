@@ -5,7 +5,7 @@ param([string]$Port = "", [switch]$Compile)
 $cli    = 'C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe'
 $fqbn   = 'esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app'
 $sketch = Join-Path $PSScriptRoot 'SmokeDetector'
-$build  = Join-Path $PSScriptRoot 'SmokeDetectorbuildout'   # git-ignored
+$build  = Join-Path $PSScriptRoot 'SmokeDetector\build\out'   # git-ignored
 $dhtLib = Join-Path $env:USERPROFILE 'Documents\Arduino\libraries\DHT_sensor_library'
 
 if ($Compile -or -not (Test-Path (Join-Path $build 'SmokeDetector.ino.bin'))) {
