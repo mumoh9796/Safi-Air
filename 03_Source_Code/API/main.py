@@ -4,6 +4,9 @@ Run (from 03_Source_Code):
     pip install -r requirements.txt
     python -m uvicorn main:app --app-dir API --host 0.0.0.0 --port 8000
 
+Settings come from environment variables. To keep them in a file instead, copy
+03_Source_Code/.env.example to 03_Source_Code/.env and fill it in (never commit .env).
+
 Write endpoints need header  X-API-Key: <API_KEY>  (same value as in the firmware config.h).
 Interactive API docs: http://<server>:8000/docs
 """
@@ -24,6 +27,25 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_env_file(path: Path) -> None:
+    """Load KEY=VALUE lines from a .env file. Variables already set in the shell win."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and value:          # empty values = "not set", keep the code defaults
+            os.environ.setdefault(key, value)
+
+
+load_env_file(ROOT / ".env")   # must run before db / mqtt_ingest read their settings
 sys.path.insert(0, str(ROOT / "Cloud_Processing"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -31,7 +53,7 @@ import db  # noqa: E402
 from processing import compute_stats, process_reading  # noqa: E402
 from peak_model import analyse_peaks  # noqa: E402
 
-API_KEY = os.getenv("API_KEY", "change-me-device-key")
+API_KEY = os.getenv("API_KEY") or "change-me-device-key"   # never allow an empty key
 MQTT_ENABLED = os.getenv("MQTT_ENABLED", "1") == "1"
 log = logging.getLogger("api")
 logging.basicConfig(level=logging.INFO)

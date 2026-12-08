@@ -237,12 +237,12 @@ SPK_2  8│           │ 9 IO1
 
 **Sound files.** Use a FAT32 microSD card of 32 GB or less, with a folder named `mp3`:
 
-| File | Played when | Suggested message |
-|---|---|---|
-| `mp3/0001.mp3` | boot | "Carbon monoxide detector ready." |
-| `mp3/0002.mp3` | warning | "Warning. Carbon monoxide detected. Open the windows." |
-| `mp3/0003.mp3` | danger / test | "Danger! High carbon monoxide. Leave the room now." (or a siren) |
-| `mp3/0004.mp3` | back to normal | "Air quality is back to normal." |
+| File           | Played when    | Suggested message                                                |
+| -------------- | -------------- | ---------------------------------------------------------------- |
+| `mp3/0001.mp3` | boot           | "Carbon monoxide detector ready."                                |
+| `mp3/0002.mp3` | warning        | "Warning. Carbon monoxide detected. Open the windows."           |
+| `mp3/0003.mp3` | danger / test  | "Danger! High carbon monoxide. Leave the room now." (or a siren) |
+| `mp3/0004.mp3` | back to normal | "Air quality is back to normal."                                 |
 
 A free text-to-speech website can generate these. Without a card the DFPlayer stays silent, but the LED, serial and cloud alerts still work. To use a USB flash drive instead, wire it to USB+/USB− and set `DF_SOURCE_USB 1`.
 
@@ -372,10 +372,11 @@ Requirements: **Python 3.10+**.
 ```powershell
 cd 03_Source_Code
 pip install -r requirements.txt
-$env:API_KEY = "change-me-device-key"          # same as API_KEY in config.h
-$env:MQTT_TOPIC_BASE = "meru/cic3350/groupXX"  # same as config.h
+copy .env.example .env      # first time only, then put the API key in .env
 python -m uvicorn main:app --app-dir API --host 0.0.0.0 --port 8000
 ```
+
+**Settings and the API key:** the server reads `API_KEY`, the MQTT settings and `DB_PATH` from `03_Source_Code/.env` (template: [`.env.example`](03_Source_Code/.env.example)). `.env` is git-ignored because the repository is public: get the real API key from a teammate privately, never commit it. The board must use the same key: hold BOOT for 3 s, join the `CO-Detector-XXXX` hotspot and enter it in the *API key* field. A variable set in the shell (`$env:API_KEY = "..."`) overrides the file. If no key is set, the public default `change-me-device-key` is used.
 (On Linux or macOS use `export API_KEY=...`.)
 
 - **Dashboard:** http://localhost:8000. From a phone on the same Wi-Fi: `http://<laptop-IP>:8000`

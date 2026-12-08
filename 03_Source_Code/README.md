@@ -108,10 +108,11 @@ You can make the voice clips with any free text-to-speech website and save them 
 ```powershell
 cd "03_Source_Code"
 pip install -r requirements.txt
-$env:API_KEY = "change-me-device-key"         # same value as API_KEY in config.h
-$env:MQTT_TOPIC_BASE = "meru/cic3350/groupXX" # same as config.h
+copy .env.example .env      # first time only, then put the API key in .env
 python -m uvicorn main:app --app-dir API --host 0.0.0.0 --port 8000
 ```
+
+**Settings and the API key:** the server reads `API_KEY`, the MQTT settings and `DB_PATH` from `03_Source_Code/.env` (template: [`.env.example`](.env.example)). `.env` is git-ignored because the repository is public: get the real API key from a teammate privately, never commit it. The board must use the same key: hold BOOT for 3 s, join the `CO-Detector-XXXX` hotspot and enter it in the *API key* field. A variable set in the shell (`$env:API_KEY = "..."`) overrides the file. If no key is set, the public default `change-me-device-key` is used.
 - Dashboard: `http://localhost:8000/`. API docs (Swagger): `http://localhost:8000/docs`
 - Windows Firewall must allow Python on port 8000 so the ESP32 can reach it. Put the laptop and ESP32 on the same Wi-Fi or phone hotspot.
 - Optional settings: `DB_PATH`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`, `MQTT_ENABLED=0` (HTTP only).
