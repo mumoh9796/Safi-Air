@@ -1,14 +1,14 @@
 # Waits for the ESP32-S3 to enter download mode, uploads the firmware, then opens the serial monitor.
-# Usage: powershell -ExecutionPolicy Bypass -File upload.ps1   [-Port COM13] [-Compile]
+# Usage (from the repo root): powershell -ExecutionPolicy Bypass -File tools\upload.ps1   [-Port COM17] [-Compile]
 param([string]$Port = "", [switch]$Compile)
 
 $cli    = 'C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe'
 $fqbn   = 'esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app'
-$sketch = Join-Path $PSScriptRoot 'SmokeDetector'
-$build  = Join-Path $PSScriptRoot 'SmokeDetector\build\out'   # git-ignored
+$sketch = Join-Path $PSScriptRoot '..\safi_air_detector'
+$build  = Join-Path $sketch 'build\out'   # git-ignored
 $dhtLib = Join-Path $env:USERPROFILE 'Documents\Arduino\libraries\DHT_sensor_library'
 
-if ($Compile -or -not (Test-Path (Join-Path $build 'SmokeDetector.ino.bin'))) {
+if ($Compile -or -not (Test-Path (Join-Path $build 'safi_air_detector.ino.bin'))) {
     Write-Host "== Compiling firmware ==" -ForegroundColor Cyan
     & $cli compile --fqbn $fqbn --library $dhtLib --output-dir $build $sketch
     if ($LASTEXITCODE -ne 0) { Write-Host "Compile failed" -ForegroundColor Red; exit 1 }

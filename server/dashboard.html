@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safi-Air · Kitchen CO &amp; Smoke Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1b2430; --muted: #5d6b7a; --border: #dfe4ea;
+    --ok: #1f9d55; --warn: #d98a00; --bad: #d64545; --accent: #2f6fdb;
+    --ok-bg: #e7f6ee; --warn-bg: #fff4dc; --bad-bg: #fde8e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161c; --card: #1a2129; --text: #e6ebf0; --muted: #93a1b0; --border: #2a333d;
+      --ok: #3ccf7a; --warn: #f0a92a; --bad: #ff6b6b; --accent: #6b9cff;
+      --ok-bg: #16302a; --warn-bg: #3a2e12; --bad-bg: #3d1d1f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
+  h1 { margin: 0; font-size: 1.3rem; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select, button, .btn, input { font: inherit; font-size: .9rem; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button, .btn { cursor: pointer; text-decoration: none; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+  main > *, .grid2 > *, .pat-grid > * { min-width: 0; }
+  .banner { padding: 14px 24px; font-weight: 600; text-align: center; }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  .banner.sim { background: #e8e2ff; color: #4b33b5; }
+  .pill.sim { background: #e8e2ff; color: #4b33b5; }
+  .banner.bad { background: var(--bad); color: #fff; animation: pulse 1s infinite alternate; }
+  .hidden { display: none; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .75; } }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .val-card { display: grid; gap: 2px; border-left: 6px solid var(--ok); }
+  .val-card.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+  .val-card.bad { border-left-color: var(--bad); background: var(--bad-bg); }
+  .val-card.off { border-left-color: var(--muted); }
+  .label { color: var(--muted); font-size: .85rem; }
+  .value { font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--muted); font-size: .85rem; }
+  .foot { font-size: .85rem; margin-top: 6px; }
+  .card h2 { margin: 0 0 12px; font-size: 1rem; }
+  .card h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .chart { position: relative; height: 280px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+  dl.stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: .9rem; }
+  dl.stats dt { color: var(--muted); } dl.stats dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .insight { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg); line-height: 1.45; }
+  .pat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-top: 14px; }
+  .pat-grid h3 { font-size: .9rem; margin: 0 0 8px; color: var(--muted); font-weight: 500; }
+  form.limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+  form.limits label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .hint { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td.wrap { white-space: normal; min-width: 220px; }
+  th { color: var(--muted); font-weight: 500; }
+  .pill { padding: 2px 8px; border-radius: 99px; font-size: .78rem; font-weight: 600; background: var(--ok-bg); color: var(--ok); }
+  .pill.warn, .pill.warning { background: var(--warn-bg); color: var(--warn); }
+  .pill.bad, .pill.danger { background: var(--bad-bg); color: var(--bad); }
+  @media (max-width: 600px) { header, main { padding: 12px 16px; } .value { font-size: 2rem; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Safi-Air · Kitchen CO &amp; Smoke Monitor</h1>
+    <p class="sub"><span class="dot" id="live-dot"></span><span id="live-text">connecting…</span></p>
+  </div>
+  <div class="controls">
+    <select id="device" aria-label="Device"></select>
+    <select id="range" aria-label="Time range">
+      <option value="1">Last 1 h</option><option value="6">Last 6 h</option>
+      <option value="24" selected>Last 24 h</option><option value="168">Last 7 days</option>
+    </select>
+    <a id="csv" class="btn" href="#">Export CSV</a>
+    <a class="btn" href="/simulator">3D simulator</a>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<main>
+  <section class="cards">
+    <div class="card val-card" id="card-co"><span class="label">Carbon monoxide</span><span class="value" id="co">--</span><span class="unit">ppm</span><span class="foot" id="co-foot">--</span></div>
+    <div class="card val-card" id="card-temp"><span class="label">Temperature</span><span class="value" id="temp">--</span><span class="unit">°C</span><span class="foot" id="temp-foot">heat index --</span></div>
+    <div class="card val-card" id="card-hum"><span class="label">Humidity</span><span class="value" id="hum">--</span><span class="unit">%RH</span><span class="foot" id="hum-foot">--</span></div>
+    <div class="card val-card" id="card-dev"><span class="label">Device</span><span class="value" id="dev-status" style="font-size:1.4rem;padding:10px 0 6px">--</span><span class="unit" id="dev-seen"></span><span class="foot" id="dev-link">--</span></div>
+  </section>
+
+  <section class="card">
+    <h2>CO concentration <small id="co-limits"></small></h2>
+    <div class="chart"><canvas id="coChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Temperature &amp; humidity</h2>
+    <div class="chart"><canvas id="envChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>When is CO highest in the kitchen? <small id="pat-meta"></small></h2>
+    <p class="insight" id="pat-summary">Analysing…</p>
+    <div class="chart"><canvas id="patChart"></canvas></div>
+    <div class="pat-grid">
+      <div class="table-wrap"><h3>Most frequent hours</h3><table><thead><tr><th>Hour</th><th>Times high</th><th>Times ≥ limit</th><th>Avg CO</th><th>Peak</th><th>Chance/day</th></tr></thead><tbody id="pat-top"></tbody></table></div>
+      <div><h3>Next 24 h</h3><dl class="stats" id="pat-next"></dl></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Cloud analytics <small id="stats-range"></small></h2>
+      <dl class="stats" id="stats"></dl>
+    </div>
+    <div class="card">
+      <h2>Device &amp; delivery</h2>
+      <dl class="stats" id="device-panel"></dl>
+      <div class="row">
+        <button data-cmd="silence">Silence alarm</button>
+        <button data-cmd="test">Test buzzer</button>
+        <button data-cmd="calibrate">Recalibrate</button>
+      </div>
+      <p class="hint" id="cmd-msg">Commands go to the device over MQTT and need the API key.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Alarm limits <small>the device decides with these; it receives them in every server reply and over MQTT</small></h2>
+    <form class="limits" id="limits-form">
+      <label>Warning (CO ppm)<input type="number" name="warn_ppm" step="1" min="5" max="500" required></label>
+      <label>Danger (CO ppm)<input type="number" name="danger_ppm" step="1" min="6" max="2000" required></label>
+      <label>Heat (°C)<input type="number" name="heat_c" step="1" min="30" max="90" required></label>
+      <button type="submit">Save limits</button>
+    </form>
+    <p class="hint" id="limits-msg">Changing a limit re-labels old readings too: warnings are worked out when data is read.</p>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Warnings <small>episodes over the current limits (e.g. one cooking session = one row), newest first</small></h2>
+      <div class="table-wrap"><table><thead><tr><th>Started</th><th>Lasted</th><th>Peak CO</th><th>Max temp</th><th>Warning</th></tr></thead><tbody id="warnings"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Alert log <small>level changes decided by the device</small></h2>
+      <div class="table-wrap"><table><thead><tr><th>Time</th><th>Level</th><th>From</th><th>CO</th><th>Reason</th><th></th></tr></thead><tbody id="alerts"></tbody></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------------------------------------------------------------- helpers
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? "--" : Number(v).toFixed(d));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ago = (ts) => { const s = Math.round(Date.now() / 1000 - ts); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
+let device = null, hours = 24, limits = { warn_ppm: 35, danger_ppm: 100, heat_c: 50 }, coChart, envChart, patChart;
+const tlabel = (ts) => new Date(ts * 1000).toLocaleString([], hours > 24
+  ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
+  : { hour: "2-digit", minute: "2-digit", second: hours <= 1 ? "2-digit" : undefined });
+const q = (extra = "") => `device_id=${encodeURIComponent(device || "")}${extra}`;
+
+async function api(url, opts = {}) {
+  if (opts.body && typeof opts.body !== "string") {
+    let k = sessionStorage.getItem("apiKey");
+    if (!k) { k = prompt("API key (same as API_KEY in server/.env):"); if (!k) throw new Error("no API key"); sessionStorage.setItem("apiKey", k); }
+    opts = { ...opts, method: "POST", body: JSON.stringify(opts.body), headers: { "Content-Type": "application/json", "X-API-Key": k } };
+  }
+  const r = await fetch(url, opts);
+  const data = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+  if (r.status === 401) sessionStorage.removeItem("apiKey");
+  if (!r.ok) throw new Error(data?.error || `${r.status} ${url}`);
+  return data;
+}
+
+// ---------------------------------------------------------------- charts
+function makeCharts() {
+  const grid = css("--border"), text = css("--muted");
+  const base = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { labels: { color: text, boxWidth: 12 } } }, scales: { x: { ticks: { color: text, maxTicksLimit: 8 }, grid: { color: grid } } } };
+  const axis = (title, extra = {}) => ({ ticks: { color: text }, grid: { color: grid }, title: { display: true, text: title, color: text }, ...extra });
+  coChart = new Chart($("coChart"), { type: "line", data: { labels: [], datasets: [
+    { label: "CO (ppm)", data: [], borderColor: css("--accent"), backgroundColor: css("--accent") + "22", fill: true, pointRadius: 0, tension: .25 },
+    { label: "Warning limit", data: [], borderColor: css("--warn"), borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 },
+    { label: "Danger limit", data: [], borderColor: css("--bad"), borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 } ] },
+    options: { ...base, scales: { ...base.scales, y: axis("ppm", { beginAtZero: true }) } } });
+  envChart = new Chart($("envChart"), { type: "line", data: { labels: [], datasets: [
+    { label: "Temperature (°C)", data: [], borderColor: css("--bad"), pointRadius: 0, tension: .25, yAxisID: "y" },
+    { label: "Heat limit", data: [], borderColor: css("--bad"), borderDash: [6, 4], pointRadius: 0, borderWidth: 1, yAxisID: "y" },
+    { label: "Humidity (%RH)", data: [], borderColor: css("--accent"), pointRadius: 0, tension: .25, yAxisID: "y1" } ] },
+    options: { ...base, scales: { ...base.scales, y: axis("°C"), y1: { ...axis("%RH", { min: 0, max: 100, position: "right" }), grid: { drawOnChartArea: false } } } } });
+  patChart = new Chart($("patChart"), { data: { labels: [...Array(24).keys()].map((h) => String(h).padStart(2, "0")), datasets: [
+    { type: "bar", label: "Times CO was high (days)", data: [], backgroundColor: [], yAxisID: "y", order: 2 },
+    { type: "line", label: "Average CO (ppm)", data: [], borderColor: css("--accent"), pointRadius: 2, tension: .3, yAxisID: "y1", order: 1 } ] },
+    options: { ...base, plugins: { ...base.plugins, tooltip: { callbacks: { title: (it) => `${it[0].label}:00 – ${it[0].label}:59` } } },
+      scales: { x: { ticks: { color: text }, grid: { display: false }, title: { display: true, text: "Hour of day (local time)", color: text } },
+        y: axis("times high (days)", { beginAtZero: true, ticks: { color: text, precision: 0 } }),
+        y1: { ...axis("ppm", { beginAtZero: true, position: "right" }), grid: { drawOnChartArea: false } } } } });
+}
+
+// ---------------------------------------------------------------- refresh (every 3 s)
+function setCard(id, state) { $(id).classList.remove("warn", "bad", "off"); if (state) $(id).classList.add(state); }
+
+async function refresh() {
+  const devs = await api("/api/devices");
+  const sel = $("device"), prev = sel.value;
+  sel.innerHTML = devs.map((d) => `<option value="${esc(d.device_id)}">${esc(d.device_id)}${d.online ? "" : " (offline)"}</option>`).join("") || "<option value=''>no devices yet</option>";
+  if (prev && devs.some((d) => d.device_id === prev)) sel.value = prev;
+  device = sel.value || null;
+
+  const L = await api(`/api/latest?${q()}`);
+  limits = L.limits;
+  $("co-limits").textContent = `warning ${limits.warn_ppm} ppm · danger ${limits.danger_ppm} ppm`;
+  const form = $("limits-form");
+  if (!form.contains(document.activeElement)) for (const k in limits) form.elements[k].value = limits[k];
+  $("live-dot").className = "dot " + (L.device?.online ? "ok" : "bad");
+  $("live-text").textContent = L.device ? `${L.device.device_id} ${L.device.online ? "online" : "offline"} · server ${L.server.address}` : `waiting for a device · server ${L.server.address}`;
+
+  const r = L.reading;
+  if (!r) return;
+  const lvl = r.level || "normal", fault = r.sensor_fault && r.sensor_fault !== "ok" ? r.sensor_fault : null;
+  const state = { normal: "", warning: "warn", danger: "bad" }[lvl];
+  $("co").textContent = fault === "no_signal" ? "--" : fmt(r.co_ppm, 1);
+  $("co-foot").innerHTML = fault === "no_signal" ? `<span class="pill warn">MQ-7 NOT CONNECTED · check AO/VCC</span>`
+    : fault === "adc_saturated" ? `<span class="pill bad">MQ-7 OVER RANGE · treated as danger</span>`
+    : `<span class="pill ${state}">${lvl.toUpperCase()}</span>${r.heat_alert ? ' <span class="pill warn">HEAT</span>' : ""}`;
+  if (r.simulated) $("co-foot").innerHTML += ' <span class="pill sim">SIMULATED</span>';
+  setCard("card-co", fault === "no_signal" ? "off" : state);
+  $("temp").textContent = fmt(r.temp_c);
+  $("temp-foot").textContent = `heat index ${fmt(r.heat_index)} °C`;
+  setCard("card-temp", r.temp_c >= limits.heat_c ? "bad" : r.heat_alert ? "warn" : r.dht_ok ? "" : "off");
+  $("hum").textContent = fmt(r.humidity, 0);
+  $("hum-foot").textContent = r.dht_ok ? "DHT22 OK" : "DHT22 read error";
+  setCard("card-hum", r.dht_ok ? "" : "off");
+  const d = L.device || {};
+  $("dev-status").textContent = d.online ? "ONLINE" : (d.status || "unknown").toUpperCase();
+  $("dev-seen").textContent = d.last_seen ? `last data ${ago(d.last_seen)}` : "";
+  $("dev-link").textContent = `via ${r.via || "?"} · RSSI ${r.rssi ?? "--"} dBm`;
+  setCard("card-dev", d.online ? "" : "bad");
+
+  const m = L.server.mqtt;
+  $("device-panel").innerHTML = `
+    <dt>Device</dt><dd>${esc(d.device_id)} · firmware ${esc(d.fw || r.fw || "?")}</dd>
+    <dt>Status</dt><dd>${d.online ? "online" : esc(d.status || "?")} · ${d.last_seen ? ago(d.last_seen) : "--"}</dd>
+    <dt>Wi-Fi signal</dt><dd>${r.rssi ?? "--"} dBm</dd>
+    <dt>Flash used</dt><dd>${r.fs_used != null ? Math.round(r.fs_used / 1024) + " KB" : "--"}</dd>
+    <dt>MQ-7 raw ADC</dt><dd>${r.co_adc ?? "--"} / 4095 · ${esc(r.sensor_fault || "ok")}</dd>
+    <dt>Server address</dt><dd>${esc(L.server.address)}</dd>
+    <dt>MQTT broker</dt><dd>${m ? `${esc(m.broker)} · ${m.connected ? "connected" : "disconnected"} · ${m.stored} stored` : "off"}</dd>
+    <dt>Topic</dt><dd>${esc(L.server.topic_base)}/${esc(d.device_id)}/…</dd>
+    <dt>3D simulator</dt><dd>${L.simulation ? `driving the sensors (${L.simulation.seconds_left} s left)` : "not driving"}</dd>`;
+
+  const b = $("banner");
+  if (lvl === "danger") { b.className = "banner bad"; b.textContent = `DANGER: CO at ${fmt(r.co_ppm, 0)} ppm. Put out the jiko or turn off the cooker, open the windows and get everyone out of the kitchen.`; }
+  else if (lvl === "warning") { b.className = "banner warn"; b.textContent = r.heat_alert && (r.co_ppm ?? 0) < limits.warn_ppm ? `Warning: kitchen temperature rising fast (${fmt(r.temp_c)} °C). Check the cooker: possible fire.` : `Warning: CO is high (${fmt(r.co_ppm, 0)} ppm). Open the kitchen window and door; never use a jiko in a closed room.`; }
+  else if (fault === "no_signal") { b.className = "banner warn"; b.textContent = "The CO sensor is not connected, so the CO alarm is paused. Check the MQ-7 wiring."; }
+  else if (!d.online) { b.className = "banner warn"; b.textContent = `${d.device_id} is offline: last data ${ago(d.last_seen)}. Check its power and Wi-Fi.`; }
+  else b.className = "banner hidden";
+  if (r.simulated && lvl !== "normal") b.textContent = "SIMULATION TEST · " + b.textContent;
+  else if (r.simulated) { b.className = "banner sim"; b.textContent = "SIMULATION TEST: the 3D simulator is driving this device's sensors. Values are not real."; }
+}
+
+// ---------------------------------------------------------------- history (every 15 s)
+async function loadHistory() {
+  if (!device) return;
+  const [rows, st, al] = await Promise.all([api(`/api/history?${q(`&hours=${hours}`)}`), api(`/api/stats?${q(`&hours=${hours}`)}`), api(`/api/alerts?${q("&limit=30")}`)]);
+  const labels = rows.map((r) => tlabel(r.ts));
+  coChart.data.labels = labels;
+  coChart.data.datasets[0].data = rows.map((r) => r.co_ppm);
+  coChart.data.datasets[1].data = rows.map(() => limits.warn_ppm);
+  coChart.data.datasets[2].data = rows.map(() => limits.danger_ppm);
+  coChart.update();
+  envChart.data.labels = labels;
+  envChart.data.datasets[0].data = rows.map((r) => r.temp_c);
+  envChart.data.datasets[1].data = rows.map(() => limits.heat_c);
+  envChart.data.datasets[2].data = rows.map((r) => r.humidity);
+  envChart.update();
+
+  // group readings with warnings into episodes (gap <= 2 min) so one cooking session is one row
+  const eps = [], gap = Math.max(120, rows.length > 1 ? 2 * (rows[1].ts - rows[0].ts) : 0);
+  for (const r of rows) {
+    if (!r.warnings.length) continue;
+    const e = eps[eps.length - 1];
+    if (e && r.ts - e.end <= gap) { e.end = r.ts; const pk = r.co_ppm_max ?? r.co_ppm; if ((pk ?? -1) > (e.peak ?? -1)) { e.peak = pk; e.text = r.warnings; } e.tmax = Math.max(e.tmax, r.temp_max ?? r.temp_c ?? -99); }
+    else eps.push({ start: r.ts, end: r.ts, peak: r.co_ppm_max ?? r.co_ppm, tmax: r.temp_max ?? r.temp_c ?? -99, text: r.warnings });
+  }
+  const dur = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+  $("warnings").innerHTML = eps.reverse().slice(0, 20).map((e) => `<tr><td>${new Date(e.start * 1000).toLocaleString()}</td><td>${dur(e.end - e.start)}</td>
+    <td>${fmt(e.peak)} ppm</td><td>${e.tmax > -99 ? fmt(e.tmax) + " °C" : "--"}</td><td class="wrap">${e.text.map(esc).join("; ")}</td></tr>`).join("")
+    || `<tr><td colspan="5">No readings over the limits in this range.</td></tr>`;
+
+  $("alerts").innerHTML = al.map((a) => `<tr><td>${new Date(a.ts * 1000).toLocaleString()}</td>
+    <td><span class="pill ${esc(a.level)}">${esc(a.level)}</span></td><td>${esc(a.prev_level || "")}</td><td>${fmt(a.co_ppm)} ppm</td>
+    <td class="wrap">${esc(a.reason || "")}</td><td>${a.acknowledged ? "✓" : `<button data-ack="${a.id}">Ack</button>`}</td></tr>`).join("")
+    || `<tr><td colspan="6">No alerts yet.</td></tr>`;
+
+  $("stats-range").textContent = `last ${hours} h`;
+  const lv = st.seconds_in_level || {}, mins = (s) => `${Math.round((s || 0) / 60)} min`;
+  const via = st.delivered_via || {}, tot = Object.values(via).reduce((a, b) => a + b, 0) || 1;
+  const pct = (k) => `${via[k] || 0} (${Math.round(100 * (via[k] || 0) / tot)}%)`;
+  $("stats").innerHTML = st.count ? `
+    <dt>Readings</dt><dd>${st.count}</dd>
+    <dt>CO avg / max</dt><dd>${st.co_avg} / ${st.co_max} ppm</dd>
+    <dt>8-h exposure (TWA)</dt><dd>${st.co_twa_8h} ppm (${st.twa_status})</dd>
+    <dt>CO trend</dt><dd>${st.co_trend_ppm_per_h > 0 ? "+" : ""}${st.co_trend_ppm_per_h} ppm/h</dd>
+    <dt>Anomalies (z &gt; 3)</dt><dd>${st.anomalies}</dd>
+    <dt>Time in warning / danger</dt><dd>${mins(lv.warning)} / ${mins(lv.danger)}</dd>
+    <dt>Temp avg / max</dt><dd>${st.temp_avg ?? "--"} / ${st.temp_max ?? "--"} °C</dd>
+    <dt>Delivered via MQTT / HTTP / outbox</dt><dd>${pct("mqtt")} · ${pct("http")} · ${pct("buffer")}</dd>
+    <dt>Gaps &gt; 30 s</dt><dd>${st.gaps_over_30s}</dd>
+    <dt>DHT22 failure rate</dt><dd>${(st.dht_failure_rate * 100).toFixed(1)} %</dd>` : "<dt>No data</dt><dd>in this range</dd>";
+  $("csv").href = `/api/export.csv?${q(`&hours=${hours}`)}`;
+}
+
+// ---------------------------------------------------------------- peak model (every 60 s)
+async function loadPatterns() {
+  if (!device) return;
+  const p = await api(`/api/patterns?${q(`&days=${Math.max(7, Math.ceil(hours / 24))}`)}`);
+  $("pat-summary").textContent = p.summary;
+  if (p.status === "insufficient_data") { $("pat-meta").textContent = ""; return; }
+  $("pat-meta").textContent = `last ${p.days_covered} day(s) · "high" = CO ≥ ${p.threshold_ppm} ppm (background ${p.baseline_median_ppm} ppm)` + (p.status === "low_confidence" ? " · low confidence: under 2 days of data" : "");
+  const w = p.peak_window, inWin = (h) => w && ((h - w.start_hour + 24) % 24) < 3;
+  patChart.data.datasets[0].data = p.hourly_profile.map((x) => x.times_high);
+  patChart.data.datasets[0].backgroundColor = p.hourly_profile.map((x) => inWin(x.hour) ? css("--bad") : css("--warn") + "99");
+  patChart.data.datasets[1].data = p.hourly_profile.map((x) => x.co_avg);
+  patChart.update();
+  $("pat-top").innerHTML = p.top_hours.map((t) => `<tr><td>${t.label}</td><td>${t.times_high}</td><td>${t.times_alarm}</td>
+    <td>${fmt(t.co_avg)} ppm</td><td>${fmt(t.co_max)} ppm</td><td>${t.probability == null ? "--" : Math.round(t.probability * 100) + "%"}</td></tr>`).join("");
+  const n = p.next_peak, busiest = Object.entries(p.episodes_by_weekday).sort((a, b) => b[1] - a[1])[0];
+  $("pat-next").innerHTML = `<dt>Peak window</dt><dd>${w ? `${w.start} – ${w.end}` : "--"}</dd>
+    <dt>Next expected peak</dt><dd>${n.label} (in ${n.in_hours} h)</dd>
+    <dt>Chance of high CO then</dt><dd>${Math.round((n.episode_probability || 0) * 100)}%</dd>
+    <dt>Expected CO then</dt><dd>${fmt(n.expected_co)} ppm</dd>
+    <dt>Episodes analysed</dt><dd>${p.episodes_total} (${p.alarm_episodes_total} reached the warning limit)</dd>
+    <dt>Busiest weekday</dt><dd>${busiest[0]} · ${busiest[1]} episodes</dd>`;
+}
+
+// ---------------------------------------------------------------- actions
+$("limits-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, Number(v)]));
+  try { limits = await api("/api/limits", { body }); $("limits-msg").textContent = `Saved. Sent to the device(s): warning ${limits.warn_ppm} ppm, danger ${limits.danger_ppm} ppm, heat ${limits.heat_c} °C.`; tick(loadHistory); }
+  catch (err) { $("limits-msg").textContent = `Not saved: ${err.message}`; }
+});
+document.addEventListener("click", async (e) => {
+  const cmd = e.target.dataset.cmd, ackId = e.target.dataset.ack;
+  try {
+    if (cmd && device) { await api("/api/command", { body: { device_id: device, command: cmd } }); $("cmd-msg").textContent = `Sent "${cmd}" to ${device}.`; }
+    if (ackId) { await api(`/api/alerts/${ackId}/ack`, { body: {} }); tick(loadHistory); }
+  } catch (err) { $("cmd-msg").textContent = `Failed: ${err.message}`; }
+});
+$("device").addEventListener("change", () => { device = $("device").value; tick(refresh); tick(loadHistory); tick(loadPatterns); });
+$("range").addEventListener("change", () => { hours = +$("range").value; tick(loadHistory); });
+
+async function tick(fn) { try { await fn(); } catch (err) { console.warn(err); } }
+makeCharts();
+tick(refresh).then(() => { tick(loadHistory); tick(loadPatterns); });
+setInterval(() => tick(refresh), 3000);
+setInterval(() => tick(loadHistory), 15000);
+setInterval(() => tick(loadPatterns), 60000);
+</script>
+</body>
+</html>

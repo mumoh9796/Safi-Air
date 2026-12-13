@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Safi-Air drive mode</title>
+<style>
+  body { margin: 0; background: #fff; }
+  svg text { font-family: "Segoe UI", Roboto, sans-serif; fill: #1b2430; }
+  .t { font-size: 16px; font-weight: 700; } .s { font-size: 13px; fill: #4d5a68; } .a { font-size: 13px; }
+  .life { stroke: #9aa6b2; stroke-width: 2; stroke-dasharray: 6 6; }
+  .ln { stroke: #3d4a57; stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .rt { stroke: #b3412f; } .bk { stroke: #2f6fdb; }
+</style></head><body>
+<svg width="1300" height="700" viewBox="0 0 1300 700" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d4a57"/></marker></defs>
+  <text x="30" y="40" class="t" style="font-size:24px">"Drive real device": the 3D simulator controls the hardware</text>
+  <text x="30" y="64" class="s">Simulate smoke in the browser → the real ESP32 runs its own alarm logic on it → the real buzzer rings → the dashboard reacts. Readings are marked "simulated".</text>
+
+  <g text-anchor="middle">
+    <rect x="70" y="90" width="200" height="50" rx="8" fill="#eaf8ef" stroke="#1f9d55"/><text x="170" y="121" class="t">3D simulator</text>
+    <rect x="370" y="90" width="200" height="50" rx="8" fill="#eaf1ff" stroke="#2f6fdb"/><text x="470" y="121" class="t">Server (app.py)</text>
+    <rect x="670" y="90" width="200" height="50" rx="8" fill="#fff4dc" stroke="#d98a00"/><text x="770" y="121" class="t">MQTT broker</text>
+    <rect x="970" y="90" width="230" height="50" rx="8" fill="#f3e6d3" stroke="#a37a4c"/><text x="1085" y="121" class="t">ESP32 + buzzer</text>
+  </g>
+  <path d="M170 140 V680" class="life"/><path d="M470 140 V680" class="life"/><path d="M770 140 V680" class="life"/><path d="M1085 140 V680" class="life"/>
+
+  <path d="M170 180 H468" class="ln rt"/><text x="180" y="172" class="a">POST /api/simulate {co_ppm: 180, temp_c: 31, seconds: 60}</text>
+  <path d="M470 220 H768" class="ln rt"/><text x="480" y="212" class="a">publish …/cmd {"cmd":"inject", …}</text>
+  <path d="M770 250 H1083" class="ln rt"/><text x="780" y="242" class="a">deliver (device subscribed to …/cmd)</text>
+  <rect x="1000" y="268" width="270" height="110" rx="8" fill="#fff" stroke="#a37a4c"/>
+  <text x="1012" y="290" class="a">startInjection(): sensors overridden</text>
+  <text x="1012" y="312" class="a">sampleMq7(): EMA → isAlarm()</text>
+  <text x="1012" y="334" class="a">3 readings ≥ 100 ppm → DANGER</text>
+  <text x="1012" y="356" class="a" style="font-weight:700;fill:#b3412f">real buzzer: 250 ms beeps</text>
+  <path d="M1083 400 H772" class="ln bk"/><text x="800" y="392" class="a">…/alert + …/telemetry  (level_change, simulated: true)</text>
+  <path d="M770 430 H472" class="ln bk"/><text x="490" y="422" class="a">MQTT ingest → SQLite</text>
+  <rect x="300" y="444" width="340" height="44" rx="8" fill="#fff" stroke="#2f6fdb"/><text x="312" y="464" class="a">alert log: "[simulated] CO 151 ppm ≥ danger limit"</text><text x="312" y="480" class="s">analytics + peak model leave simulated readings out</text>
+  <path d="M470 510 H172" class="ln bk"/><text x="190" y="502" class="a">GET /api/latest → level from the DEVICE</text>
+  <text x="30" y="535" class="s">Dashboard: "SIMULATION TEST" banner + DANGER card, same poll</text>
+
+  <path d="M170 570 H468" class="ln" style="stroke:#7a8794;stroke-dasharray:5 4"/><text x="180" y="562" class="a">every 20 s: keep-alive (same values)</text>
+  <path d="M170 610 H468" class="ln rt"/><text x="180" y="602" class="a">leave Drive mode → POST /api/simulate/stop</text>
+  <path d="M470 640 H1083" class="ln rt"/><text x="560" y="632" class="a">…/cmd {"cmd":"inject_off"}  (or "inject_stop" in the next HTTP reply)</text>
+  <text x="1280" y="670" class="s" text-anchor="end">no keep-alive for 60 s → device times out by itself → real sensors again</text>
+</svg>
+</body></html>

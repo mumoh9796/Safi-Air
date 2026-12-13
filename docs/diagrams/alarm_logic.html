@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Safi-Air alarm logic</title>
+<style>
+  body { margin: 0; background: #fff; }
+  svg text { font-family: "Segoe UI", Roboto, sans-serif; fill: #1b2430; }
+  .t { font-size: 17px; font-weight: 700; } .s { font-size: 13px; fill: #4d5a68; } .a { font-size: 13px; }
+  .ln { stroke: #3d4a57; stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .st { stroke-width: 2.5; rx: 40; }
+</style></head><body>
+<svg width="1300" height="640" viewBox="0 0 1300 640" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d4a57"/></marker></defs>
+  <text x="30" y="40" class="t" style="font-size:24px">Alarm logic on the device: isAlarm() + updateBuzzer()</text>
+  <text x="30" y="64" class="s">Runs every 2 s on the ESP32 with or without Wi-Fi. The 3D simulator runs an exact copy (evaluate()). Default limits shown; the dashboard can change them.</text>
+
+  <!-- pipeline -->
+  <g transform="translate(30,96)">
+    <rect width="1240" height="96" rx="10" fill="#f4f6f8" stroke="#dfe4ea"/>
+    <text x="16" y="28" class="t" style="font-size:15px">Each 2 s reading</text>
+    <text x="16" y="54" class="a">16 ADC samples → drop 3 lowest + 3 highest → mV → fault check → Rs/R0 → ppm = 99.04·(Rs/R0)^−1.518 → EMA (0.3) → isAlarm()</text>
+    <text x="16" y="78" class="s">fault "no_signal" (&lt; 200 mV): CO alarm paused, never alarms on an unplugged sensor · fault "adc_saturated" (&gt; 3050 mV, after calibration): fail-safe DANGER</text>
+  </g>
+
+  <!-- states -->
+  <rect x="80" y="260" width="240" height="120" class="st" fill="#e7f6ee" stroke="#1f9d55"/>
+  <text x="200" y="304" text-anchor="middle" class="t" style="fill:#1f9d55;font-size:22px">NORMAL</text>
+  <text x="200" y="330" text-anchor="middle" class="s">buzzer silent</text><text x="200" y="350" text-anchor="middle" class="s">2 chirps when entering</text>
+
+  <rect x="530" y="260" width="240" height="120" class="st" fill="#fff4dc" stroke="#d98a00"/>
+  <text x="650" y="304" text-anchor="middle" class="t" style="fill:#b06e00;font-size:22px">WARNING</text>
+  <text x="650" y="330" text-anchor="middle" class="s">200 ms beep every 2 s</text><text x="650" y="350" text-anchor="middle" class="s">LED amber</text>
+
+  <rect x="980" y="260" width="240" height="120" class="st" fill="#fde8e8" stroke="#d64545"/>
+  <text x="1100" y="304" text-anchor="middle" class="t" style="fill:#d64545;font-size:22px">DANGER</text>
+  <text x="1100" y="330" text-anchor="middle" class="s">250 ms on / 250 ms off</text><text x="1100" y="350" text-anchor="middle" class="s">LED flashing red · un-mutes</text>
+
+  <path d="M320 290 H528" class="ln"/><text x="330" y="270" class="a">CO ≥ 35 ppm  or  heat alert</text><text x="330" y="250" class="s">needs 3 readings in a row (6 s)</text>
+  <path d="M528 350 H322" class="ln"/><text x="340" y="372" class="a">CO &lt; 30 ppm (35 − 5 hysteresis)</text><text x="340" y="392" class="s">immediately</text>
+  <path d="M770 290 H978" class="ln"/><text x="780" y="270" class="a">CO ≥ 100 ppm</text><text x="780" y="250" class="s">needs 3 readings in a row</text>
+  <path d="M978 350 H772" class="ln"/><text x="790" y="372" class="a">CO &lt; 95 ppm</text><text x="790" y="392" class="s">immediately</text>
+  <path d="M200 382 C200 470 1100 470 1100 382" class="ln" style="stroke-dasharray:6 5"/><text x="560" y="470" class="s">CO ≥ 100 ppm straight from normal (3 readings)</text>
+
+  <!-- side rules -->
+  <g transform="translate(30,500)">
+    <rect width="600" height="120" rx="10" fill="#f4f6f8" stroke="#dfe4ea"/>
+    <text x="16" y="28" class="t" style="font-size:15px">Heat alert (DHT22 sensor fusion)</text>
+    <text x="16" y="54" class="a">on: temperature ≥ 50 °C  or  rise ≥ 8 °C within 2 min</text>
+    <text x="16" y="78" class="a">off: below 47 °C and rise &lt; 4 °C</text>
+    <text x="16" y="102" class="s">kitchen: mount 1.5–3 m from the cooker so normal cooking heat doesn't trip it</text>
+  </g>
+  <g transform="translate(670,500)">
+    <rect width="600" height="120" rx="10" fill="#f4f6f8" stroke="#dfe4ea"/>
+    <text x="16" y="28" class="t" style="font-size:15px">Buzzer control</text>
+    <text x="16" y="54" class="a">BOOT short press / dashboard "Silence": mute 2 min (danger un-mutes)</text>
+    <text x="16" y="78" class="a">"Test": danger pattern for 3 s · every level change is sent at once</text>
+    <text x="16" y="102" class="s">every event also goes to the cloud alert log (MQTT /alert, or HTTP / outbox)</text>
+  </g>
+</svg>
+</body></html>

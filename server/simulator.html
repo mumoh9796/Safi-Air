@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safi-Air · kitchen 3D simulator</title>
+<style>
+  :root { --bg: #0f1418; --panel: #182028; --text: #e6ebf0; --muted: #93a1b0; --border: #2a333d;
+          --ok: #3ccf7a; --warn: #f0a92a; --bad: #ff6b6b; --accent: #6b9cff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100vh; }
+  #view { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  #view canvas { display: block; }
+  #panel { width: 360px; flex-shrink: 0; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); padding: 16px; display: grid; gap: 14px; align-content: start; }
+  h1 { font-size: 1.05rem; margin: 0; } h2 { font-size: .8rem; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .sub { color: var(--muted); font-size: .8rem; margin: 2px 0 0; }
+  a { color: var(--accent); }
+  .box { border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 10px; font-size: .88rem; }
+  .slider input { grid-column: 1 / -1; width: 100%; }
+  .slider b { font-variant-numeric: tabular-nums; }
+  button { font: inherit; font-size: .85rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: #222c36; color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); } button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  #level { font-size: 1.5rem; font-weight: 800; letter-spacing: .04em; padding: 8px 12px; border-radius: 8px; text-align: center; background: #1f3a2c; color: var(--ok); }
+  #level.warning { background: #3a2e12; color: var(--warn); } #level.danger { background: var(--bad); color: #fff; } #level.fault { background: #2a333d; color: var(--muted); }
+  #reasons { margin: 8px 0 0; padding-left: 18px; font-size: .85rem; color: var(--muted); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: .85rem; } dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #serial { height: 190px; overflow-y: auto; background: #070a0d; color: #9fe3a3; font: 11px/1.45 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 8px; white-space: pre-wrap; margin: 0; }
+  select { font: inherit; font-size: .85rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: #222c36; color: var(--text); }
+  #mode-drive.on { background: #b3412f; border-color: #b3412f; }
+  label.check { display: flex; gap: 8px; align-items: center; font-size: .88rem; }
+  .lbl { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font-size: 11px; line-height: 1.3; padding: 3px 7px; border-radius: 6px;
+         background: rgba(10, 14, 18, .78); border: 1px solid rgba(255, 255, 255, .16); white-space: nowrap; color: #fff; }
+  .lbl::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 1px; height: 6px; background: rgba(255, 255, 255, .5); }
+  .lbl b { color: #ffd479; }
+  #views { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
+  #hint { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: rgba(255, 255, 255, .6); pointer-events: none; }
+  @media (max-width: 800px) { #app { flex-direction: column; height: auto; } #view { height: 62vh; flex: none; } #panel { width: auto; border-left: 0; border-top: 1px solid var(--border); } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="view"><div id="hint">drag to orbit · scroll to zoom · right-drag to pan</div>
+    <div id="views"><button data-view="room" class="on">Room</button><button data-view="detector">Detector close-up</button></div></div>
+  <aside id="panel">
+    <div>
+      <h1>Safi-Air · kitchen 3D simulator</h1>
+      <p class="sub">A kitchen with a charcoal jiko and the cardboard detector on the wall. Same alarm rules as the firmware; in <b>Drive</b> mode it controls the real device. <a href="/">Dashboard</a></p>
+    </div>
+
+    <div class="box">
+      <h2>Mode</h2>
+      <div class="btns">
+        <button id="mode-manual" class="on" title="Everything runs in this page">Manual</button>
+        <button id="mode-watch" title="Follow the real device's readings">Watch device</button>
+        <button id="mode-drive" title="Send these values to the real device: its buzzer rings and the dashboard reacts">Drive real device</button>
+      </div>
+      <label class="check" id="target-row" style="display:none;margin-top:8px">Device <select id="target"></select></label>
+      <p class="sub" id="live-msg">Manual: move the sliders or pick a scenario. Nothing is sent to the hardware.</p>
+    </div>
+
+    <div class="box">
+      <h2>Alarm (decided by the device)</h2>
+      <div id="level">NORMAL</div>
+      <ul id="reasons"></ul>
+      <dl>
+        <dt>Sensor reading</dt><dd id="r-co">--</dd>
+        <dt>Limits</dt><dd id="r-lim">--</dd>
+        <dt>Buzzer</dt><dd id="r-buzz">silent</dd>
+      </dl>
+      <div class="btns" style="margin-top:10px">
+        <button id="sound">🔈 Sound off</button>
+        <button id="silence">Silence 2 min</button>
+        <button id="test">Test buzzer</button>
+      </div>
+    </div>
+
+    <div class="box" id="controls">
+      <h2>Air in the room</h2>
+      <div class="slider"><span>Carbon monoxide</span><b id="v-co"></b><input id="s-co" type="range" min="0" max="400" step="1"></div>
+      <div class="slider"><span>Temperature</span><b id="v-temp"></b><input id="s-temp" type="range" min="10" max="80" step="0.5"></div>
+      <div class="slider"><span>Humidity</span><b id="v-hum"></b><input id="s-hum" type="range" min="5" max="100" step="1"></div>
+      <label class="check"><input type="checkbox" id="s-conn" checked> MQ-7 connected</label>
+    </div>
+
+    <div class="box" id="presets">
+      <h2>Scenarios</h2>
+      <div class="btns">
+        <button data-p="clean">Clean air</button>
+        <button data-p="cooking">Breakfast cooking</button>
+        <button data-p="jiko">Jiko, closed room</button>
+        <button data-p="buildup">Dangerous build-up</button>
+        <button data-p="fire">House fire</button>
+        <button data-p="unplugged">Sensor unplugged</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>Serial monitor</h2>
+      <pre id="serial"></pre>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// =====================================================================
+//  1. CONFIG AND STATE
+// =====================================================================
+let limits = { warn_ppm: 35, danger_ppm: 100, heat_c: 50 };   // replaced by the server's
+const HYST_PPM = 5, ESCALATE_SAMPLES = 3, HEAT_RISE_C = 8, MUTE_MS = 120000, TEST_MS = 3000;
+const PRESETS = {
+  clean:     { co: 2,   temp: 24, hum: 55, connected: true },
+  cooking:   { co: 18,  temp: 27, hum: 62, connected: true },
+  jiko:      { co: 70,  temp: 29, hum: 58, connected: true },
+  buildup:   { co: 180, temp: 31, hum: 55, connected: true },
+  fire:      { co: 260, temp: 64, hum: 22, connected: true },
+  unplugged: { co: 2,   temp: 24, hum: 55, connected: false },
+};
+const state = { ...PRESETS.clean };       // the ONLY data the scene reads (true air in the room)
+const dev = { coEma: NaN, level: "normal", upCount: 0, heatAlert: false, tempHist: [], muteUntil: 0, testUntil: 0,
+              reasons: [], fault: "ok", chirpUntil: 0 };
+let live = false, liveSeq = null;
+
+// =====================================================================
+//  2. SCENE SETUP
+// =====================================================================
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BG_CLEAN = new THREE.Color(0x1b232c), HAZE = new THREE.Color(0x6d6658);
+scene.background = BG_CLEAN.clone();
+scene.fog = new THREE.Fog(BG_CLEAN.clone(), 8, 40);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+const VIEWS = { room: { pos: [1.9, 1.7, 1.3], target: [-0.05, 1.05, -1.9] }, detector: { pos: [0.66, 1.8, -1.95], target: [0.55, 1.75, -2.45] } };
+camera.position.set(...VIEWS.room.pos);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...VIEWS.room.target);
+controls.enableDamping = true;
+controls.minDistance = 0.6;
+controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.49;          // never under the floor
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x4a3b2c, 0.9));
+const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);   // daylight through the window
+sun.position.set(-2.5, 4, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+scene.add(sun);
+
+// =====================================================================
+//  3. TEXTURES DRAWN IN CODE (no image files)
+// =====================================================================
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;   // seeded: same room every load
+
+const floorTex = canvasTex(256, 256, (g, w, h) => {           // terracotta tiles
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+    const v = 150 + rand() * 30;
+    g.fillStyle = `rgb(${v + 20},${v * 0.62},${v * 0.45})`;
+    g.fillRect(x * 128 + 2, y * 128 + 2, 124, 124);
+  }
+  g.strokeStyle = "#5a4232"; g.lineWidth = 4;
+  g.strokeRect(0, 0, w, h); g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.moveTo(0, 128); g.lineTo(256, 128); g.stroke();
+}, [6, 5]);
+const wallTex = canvasTex(256, 256, (g, w, h) => {            // painted plaster
+  g.fillStyle = "#d9d2c3"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${rand() > .5 ? 255 : 120},${rand() > .5 ? 250 : 110},${rand() > .5 ? 240 : 100},0.06)`; g.fillRect(rand() * w, rand() * h, 2, 2); }
+}, [3, 2]);
+const meshTex = canvasTex(64, 64, (g, w, h) => {              // MQ-7 stainless mesh cap
+  g.fillStyle = "#a9afb4"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#5b6168"; g.lineWidth = 1;
+  for (let i = 0; i < w; i += 4) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+});
+const grilleTex = canvasTex(96, 72, (g, w, h) => {            // DHT22 white grille (as it sits in the box)
+  g.fillStyle = "#f4f4f0"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#23262a";
+  for (let y = 8; y < h - 10; y += 13) for (let x = 10; x < w - 8; x += 15) g.fillRect(x, y, 6, 8);
+});
+// cardboard: grain speckles + faint corrugation lines (the real prototype is a cardboard box)
+function drawCardboard(g, w, h) {
+  g.fillStyle = "#c29a6b"; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 7) { g.fillStyle = y % 14 ? "rgba(255,240,210,0.07)" : "rgba(90,60,30,0.07)"; g.fillRect(0, y, w, 3); }
+  for (let i = 0; i < w * h / 40; i++) { g.fillStyle = `rgba(${rand() > .5 ? "80,50,20" : "255,235,200"},${0.05 + rand() * 0.08})`; g.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 1); }
+  const edge = g.createLinearGradient(0, 0, 0, h);                       // darker, handled edges
+  edge.addColorStop(0, "rgba(70,45,20,0.18)"); edge.addColorStop(0.08, "rgba(0,0,0,0)"); edge.addColorStop(0.92, "rgba(0,0,0,0)"); edge.addColorStop(1, "rgba(70,45,20,0.22)");
+  g.fillStyle = edge; g.fillRect(0, 0, w, h);
+}
+function tornHole(g, cx, cy, rx, ry, round) {                               // ragged cut with a darker torn rim
+  g.beginPath();
+  const n = 40;
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * Math.PI * 2, j = 1 + (rand() - .5) * 0.12;
+    const x = round ? Math.cos(a) * rx * j : Math.max(-rx, Math.min(rx, Math.cos(a) * rx * 1.5)) * j;
+    const y = round ? Math.sin(a) * ry * j : Math.max(-ry, Math.min(ry, Math.sin(a) * ry * 1.5)) * j;
+    i ? g.lineTo(cx + x, cy + y) : g.moveTo(cx + x, cy + y);
+  }
+  g.closePath();
+  g.fillStyle = "#1c1611"; g.fill();
+  g.lineWidth = 5; g.strokeStyle = "rgba(120,85,50,0.9)"; g.stroke();      // fluffy torn paper edge
+}
+const cardTex = canvasTex(256, 256, drawCardboard);
+const tapeTex = canvasTex(256, 32, (g, w, h) => {                          // clear packing tape seam
+  g.fillStyle = "rgba(255,250,235,0.28)"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 1;
+  for (let i = 0; i < 14; i++) { const x = rand() * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (rand() - .5) * 30, h); g.stroke(); }
+});
+const smokeTex = canvasTex(128, 128, (g, w, h) => {
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grd.addColorStop(0, "rgba(255,255,255,0.9)"); grd.addColorStop(0.5, "rgba(255,255,255,0.35)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+});
+const flameTex = canvasTex(64, 128, (g, w, h) => {
+  const grd = g.createRadialGradient(32, 96, 2, 32, 80, 60);
+  grd.addColorStop(0, "rgba(255,250,200,1)"); grd.addColorStop(0.3, "rgba(255,170,40,0.9)"); grd.addColorStop(0.7, "rgba(220,60,10,0.35)"); grd.addColorStop(1, "rgba(120,20,0,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+});
+
+// =====================================================================
+//  4. BUILDING THE MODEL FROM PRIMITIVES
+// =====================================================================
+const mat = (o) => new THREE.MeshStandardMaterial(o);
+function add(geo, material, pos, parent = scene, shadow = true) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(...pos);
+  m.castShadow = m.receiveShadow = shadow;
+  parent.add(m);
+  return m;
+}
+
+// ---- room: floor, back wall with a window, left wall, counter ----
+const floor = add(new THREE.PlaneGeometry(6, 5), mat({ map: floorTex, roughness: .85 }), [0, 0, 0]);
+floor.rotation.x = -Math.PI / 2;
+const WALL_Z = -2.5;
+const wallMat = mat({ map: wallTex, roughness: .95 });
+const backWall = new THREE.Group(); scene.add(backWall);
+// wall built around a window hole (x -2.2..-1.0, y 1.1..2.1)
+[[[-2.6, 1.4], [0.8, 2.8]], [[0.5, 1.4], [5.0, 2.8]], [[-1.6, 0.55], [1.2, 1.1]], [[-1.6, 2.45], [1.2, 0.7]]].forEach(([[x, y], [w, h]]) => {
+  add(new THREE.BoxGeometry(w, h, 0.12), wallMat, [x, y, WALL_Z - 0.06], backWall);
+});
+const sky = add(new THREE.PlaneGeometry(1.2, 1.0), new THREE.MeshBasicMaterial({ color: 0xbfe0ff }), [-1.6, 1.6, WALL_Z - 0.1], scene, false);
+const frameMat = mat({ color: 0x3d4a57, roughness: .6, metalness: .3 });
+[[-1.6, 2.1, 1.28, .06], [-1.6, 1.1, 1.28, .06], [-2.21, 1.6, .06, 1.06], [-0.99, 1.6, .06, 1.06], [-1.6, 1.6, .04, 1.0]].forEach(([x, y, w, h]) =>
+  add(new THREE.BoxGeometry(w, h, .08), frameMat, [x, y, WALL_Z]));
+add(new THREE.BoxGeometry(0.12, 2.8, 5), wallMat, [-3.06, 1.4, 0]);                 // left wall
+const wood = mat({ color: 0x7a5232, roughness: .7 });
+add(new THREE.BoxGeometry(1.8, 0.9, 0.6), wood, [1.9, 0.45, WALL_Z + 0.3]);         // counter
+add(new THREE.BoxGeometry(1.84, 0.05, 0.64), mat({ color: 0xcfc6b8, roughness: .5 }), [1.9, 0.925, WALL_Z + 0.3]);
+add(new THREE.BoxGeometry(1.2, 0.04, 0.3), wood, [1.9, 1.75, WALL_Z + 0.15]);       // shelf
+for (let i = 0; i < 4; i++) {                                                         // jars on the shelf
+  const h = 0.12 + rand() * 0.1;
+  add(new THREE.CylinderGeometry(0.05, 0.05, h, 16), mat({ color: new THREE.Color().setHSL(rand(), .45, .5), roughness: .4 }), [1.45 + i * 0.3, 1.77 + h / 2, WALL_Z + 0.15]);
+}
+
+// ---- charcoal jiko with a sufuria (pot) ----
+const JIKO = new THREE.Vector3(-0.6, 0, -1.3);
+const jiko = new THREE.Group(); jiko.position.copy(JIKO); scene.add(jiko);
+const metal = mat({ color: 0x3b3f44, roughness: .55, metalness: .6 });
+add(new THREE.CylinderGeometry(0.2, 0.15, 0.28, 24, 1, true), metal, [0, 0.32, 0], jiko);       // body
+add(new THREE.CylinderGeometry(0.15, 0.17, 0.16, 24), metal, [0, 0.1, 0], jiko);                 // base
+const coalMat = mat({ color: 0x1a1210, emissive: 0xff4a10, emissiveIntensity: 0, roughness: 1 });
+for (let i = 0; i < 9; i++) {
+  const a = i / 9 * Math.PI * 2, r = i ? 0.09 : 0;
+  add(new THREE.DodecahedronGeometry(0.05), coalMat, [Math.cos(a) * r, 0.44, Math.sin(a) * r], jiko);
+}
+[[0, 0], [Math.PI * 2 / 3, 0], [Math.PI * 4 / 3, 0]].forEach(([a]) =>                            // pot supports
+  add(new THREE.BoxGeometry(0.03, 0.06, 0.08), metal, [Math.cos(a) * 0.17, 0.49, Math.sin(a) * 0.17], jiko));
+add(new THREE.CylinderGeometry(0.2, 0.18, 0.2, 28), mat({ color: 0xc9ced3, roughness: .35, metalness: .35 }), [0, 0.62, 0], jiko);   // sufuria
+const fireLight = new THREE.PointLight(0xff7a2a, 0, 4, 1.6);
+fireLight.position.set(JIKO.x, 0.5, JIKO.z);
+scene.add(fireLight);
+
+// ---- the Safi-Air device: the cardboard prototype box, parts placed from ONE table of face coordinates ----
+const BOX = { w: 0.22, h: 0.14, d: 0.10 };
+const P = {                       // x, y on the front face (metres from its centre), measured from the real box
+  buzzer: { x: -0.078, y:  0.010, r: 0.0035 },               // small sound hole, far left
+  mq7:    { x: -0.022, y: -0.002, r: 0.0175 },               // grey ring + steel mesh, middle-left
+  dht:    { x:  0.056, y:  0.004, w: 0.040, h: 0.030 },      // white grille, right, cut-out flap below it
+  esp:    { x:  0.000, y: -0.045 },                          // ESP32-S3 sits inside the box (label only)
+};
+const faceTex = canvasTex(440, 280, (g, w, h) => {            // torn holes drawn at the SAME P positions as the 3D parts
+  const sx = w / BOX.w, px = (p) => [(p.x / BOX.w + .5) * w, (.5 - p.y / BOX.h) * h];
+  drawCardboard(g, w, h);
+  let [x, y] = px(P.buzzer); tornHole(g, x, y, P.buzzer.r * sx, P.buzzer.r * sx, true);
+  [x, y] = px(P.mq7); tornHole(g, x, y, P.mq7.r * sx * 1.15, P.mq7.r * sx * 1.15, true);
+  [x, y] = px(P.dht); tornHole(g, x, y + 4, P.dht.w / 2 * sx * 1.08, (P.dht.h / 2 + .006) * sx, false);
+  g.fillStyle = "rgba(255,250,235,0.25)"; g.fillRect(0, h - 22, w, 22);     // tape seam along the bottom edge
+});
+const device = new THREE.Group();
+device.position.set(0.55, 1.75, WALL_Z + BOX.d / 2);
+scene.add(device);
+const card = mat({ map: cardTex, roughness: .95 });
+const boxMesh = add(new THREE.BoxGeometry(BOX.w, BOX.h, BOX.d), [card, card, card, card, mat({ map: faceTex, roughness: .95 }), card], [0, 0, 0], device);
+const FZ = BOX.d / 2;             // front face z in device space
+const at = (p, z) => [p.x, p.y, FZ + z];
+// tape seams wrapped over the bottom front edge
+add(new THREE.BoxGeometry(BOX.w + .002, 0.012, 0.0015), mat({ map: tapeTex, transparent: true, roughness: .15 }), [0, -BOX.h / 2 + 0.005, FZ + 0.001], device, false);
+// MQ-7: grey plastic ring with the stainless mesh, pushed through its hole
+const ring = add(new THREE.CylinderGeometry(P.mq7.r, P.mq7.r, 0.007, 40), mat({ color: 0xb9bfc4, roughness: .5 }), at(P.mq7, 0.0035), device);
+ring.rotation.x = Math.PI / 2;
+const cap = add(new THREE.CylinderGeometry(P.mq7.r * 0.7, P.mq7.r * 0.7, 0.0075, 40), mat({ map: meshTex, metalness: .2, roughness: .5 }), at(P.mq7, 0.0036), device);
+cap.rotation.x = Math.PI / 2;
+// DHT22: white grille in its window, with the cut-out cardboard flap folded out underneath
+add(new THREE.BoxGeometry(P.dht.w, P.dht.h, 0.006), mat({ map: grilleTex, roughness: .6 }), at(P.dht, 0.003), device);
+const flap = add(new THREE.BoxGeometry(P.dht.w, 0.011, 0.003), card, at({ x: P.dht.x, y: P.dht.y - P.dht.h / 2 - 0.006 }, 0.004), device);
+flap.rotation.x = -0.35;
+// cable from the bottom of the box down the wall to a socket
+add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.55, 1.68, WALL_Z + .03), new THREE.Vector3(0.6, 1.1, WALL_Z + .02), new THREE.Vector3(0.62, 0.42, WALL_Z + .02)]), 20, 0.006, 8),
+    mat({ color: 0x222222, roughness: .6 }), [0, 0, 0]);
+add(new THREE.BoxGeometry(0.09, 0.09, 0.03), mat({ color: 0xf0f0ea, roughness: .5 }), [0.62, 0.38, WALL_Z + 0.015]);
+
+// =====================================================================
+//  5. EFFECT OBJECTS (created once, changed every frame)
+// =====================================================================
+// fire: additive flame sprites over the coals
+const flames = [];
+for (let i = 0; i < 7; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  s.userData.phase = rand() * 10; s.userData.off = [(rand() - .5) * .16, (rand() - .5) * .16];
+  scene.add(s); flames.push(s);
+}
+// smoke: a POOL of 140 sprites, switched on and off (never created/destroyed while running)
+const POOL = 140, puffs = [];
+for (let i = 0; i < POOL; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0x9a948a, transparent: true, depthWrite: false, opacity: 0 }));
+  s.visible = false;
+  s.userData = { age: 0, life: 1, vel: new THREE.Vector3(), size: 0.3 };
+  scene.add(s); puffs.push(s);
+}
+// buzzer: expanding rings + red light
+const rings = [];
+for (let i = 0; i < 3; i++) {
+  const r = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.036, 40), new THREE.MeshBasicMaterial({ color: 0xff4040, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+  r.position.set(...at(P.buzzer, 0.02)); r.userData.t = i / 3;
+  device.add(r); rings.push(r);
+}
+const alarmLight = new THREE.PointLight(0xff2020, 0, 3, 1.5);
+alarmLight.position.set(0.55, 1.75, WALL_Z + 0.35);
+scene.add(alarmLight);
+// heat: glowing shell around the box
+const heatGlow = add(new THREE.BoxGeometry(BOX.w + .03, BOX.h + .03, BOX.d + .03),
+  new THREE.MeshBasicMaterial({ color: 0xff7a20, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), [0, 0, 0], device, false);
+
+// =====================================================================
+//  6. LABELS (HTML divs that follow 3D points)
+// =====================================================================
+const labels = {};
+function makeLabel(key, obj, offset) {
+  const el = document.createElement("div");
+  el.className = "lbl";
+  view.appendChild(el);
+  labels[key] = { el, obj, offset: new THREE.Vector3(...offset) };
+}
+const anchor = (p) => { const o = new THREE.Object3D(); o.position.set(...at(p, 0.05)); device.add(o); return o; };
+makeLabel("mq7", anchor(P.mq7), [-0.03, 0.06, 0]);
+makeLabel("dht", anchor(P.dht), [0.035, 0.06, 0]);
+makeLabel("buzzer", anchor(P.buzzer), [-0.05, -0.025, 0]);
+makeLabel("esp", anchor(P.esp), [0.03, -0.05, 0]);
+makeLabel("jiko", jiko, [0, 0.95, 0]);
+const _v = new THREE.Vector3();
+const PART_LABELS = ["mq7", "dht", "buzzer"];
+let detectorFar = true;
+const FAR_OFFSET = new THREE.Vector3(0, 0.16, 0);           // from far away only one label for the whole box
+function placeLabels() {
+  const w = view.clientWidth, h = view.clientHeight;
+  detectorFar = camera.position.distanceTo(device.position) > 1.3;
+  for (const k in labels) {
+    const L = labels[k];
+    if (detectorFar && PART_LABELS.includes(k)) { L.el.style.display = "none"; continue; }
+    L.obj.getWorldPosition(_v).add(k === "esp" && detectorFar ? FAR_OFFSET : L.offset).project(camera);
+    const vis = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+    L.el.style.display = vis ? "" : "none";
+    if (vis) L.el.style.left = `${(_v.x + 1) / 2 * w}px`, L.el.style.top = `${(1 - _v.y) / 2 * h}px`;
+  }
+}
+
+// =====================================================================
+//  7. LOGIC: exact copy of the firmware's rules
+// =====================================================================
+// isAlarm() in safi_air_detector.ino
+function isAlarm(ppm, cur, heat) {
+  let l = "normal";
+  if (ppm >= limits.danger_ppm || (cur === "danger" && ppm >= limits.danger_ppm - HYST_PPM)) l = "danger";
+  else if (ppm >= limits.warn_ppm || (cur !== "normal" && ppm >= limits.warn_ppm - HYST_PPM)) l = "warning";
+  if (heat && l === "normal") l = "warning";
+  return l;
+}
+const RANK = { normal: 0, warning: 1, danger: 2 };
+const ppmToMv = (ppm) => { const ratio = Math.pow(Math.max(ppm, 0.3) / 99.042, 1 / -1.518), rs = ratio * 1.98; return 5000 * 10 / (10 + rs); };
+
+// evaluate(): one 2-second firmware cycle (read -> filter -> decide). Returns { alarm, reasons, trig }.
+function evaluate() {
+  dev.fault = state.connected ? "ok" : "no_signal";
+  if (dev.fault === "no_signal") { dev.coEma = NaN; dev.upCount = 0; setLevel(dev.heatAlert ? "warning" : "normal"); }
+  else {
+    const raw = Math.max(0, state.co * (1 + (Math.random() - .5) * 0.04));
+    dev.coEma = Number.isNaN(dev.coEma) ? raw : 0.3 * raw + 0.7 * dev.coEma;    // EMA, like the firmware
+    const next = isAlarm(dev.coEma, dev.level, dev.heatAlert);
+    if (RANK[next] > RANK[dev.level] && ++dev.upCount < ESCALATE_SAMPLES) { /* wait for 3 in a row */ }
+    else { dev.upCount = 0; setLevel(next); }
+  }
+  const reasons = [];
+  if (dev.fault === "no_signal") reasons.push("MQ-7 not connected: CO alarm paused (never alarms on an unplugged sensor)");
+  else if (dev.coEma >= limits.danger_ppm) reasons.push(`CO ${dev.coEma.toFixed(0)} ppm ≥ danger limit ${limits.danger_ppm}`);
+  else if (dev.coEma >= limits.warn_ppm) reasons.push(`CO ${dev.coEma.toFixed(0)} ppm ≥ warning limit ${limits.warn_ppm}`);
+  else if (dev.level !== "normal" && dev.coEma >= limits.warn_ppm - HYST_PPM) reasons.push(`holding level: hysteresis (${HYST_PPM} ppm)`);
+  if (dev.upCount) reasons.push(`confirming: ${dev.upCount}/${ESCALATE_SAMPLES} readings above the limit`);
+  if (dev.heatAlert) reasons.push(state.temp >= limits.heat_c ? `temperature ${state.temp} °C ≥ ${limits.heat_c} °C` : `temperature rose ≥ ${HEAT_RISE_C} °C in 2 min`);
+  dev.reasons = reasons;
+  return { alarm: dev.level, reasons, trig: { co: dev.coEma >= limits.warn_ppm, heat: dev.heatAlert } };
+}
+function updateHeatTrend() {           // every 10 s, like the firmware
+  dev.tempHist.push(state.temp); if (dev.tempHist.length > 12) dev.tempHist.shift();
+  const rise = state.temp - dev.tempHist[0];
+  if (state.temp >= limits.heat_c || rise >= HEAT_RISE_C) dev.heatAlert = true;
+  else if (state.temp < limits.heat_c - 3 && rise < HEAT_RISE_C / 2) dev.heatAlert = false;
+}
+function setLevel(next) {
+  if (next === dev.level) return;
+  const prev = dev.level; dev.level = next;
+  serial(`[ALERT] ${prev} -> ${next}  (CO ${Number.isNaN(dev.coEma) ? "nan" : dev.coEma.toFixed(1)} ppm, ${state.temp.toFixed(1)} C)`);
+  if (next === "danger") dev.muteUntil = 0;
+  if (next === "normal") { dev.muteUntil = 0; dev.chirpUntil = performance.now() + 400; }
+}
+
+// =====================================================================
+//  8. UI WIRING
+// =====================================================================
+const $ = (id) => document.getElementById(id);
+const sliders = { co: $("s-co"), temp: $("s-temp"), hum: $("s-hum") };
+function refreshPanel() {
+  for (const k in sliders) sliders[k].value = state[k];
+  $("s-conn").checked = state.connected;
+  $("v-co").textContent = `${Math.round(state.co)} ppm`;
+  $("v-temp").textContent = `${state.temp.toFixed(1)} °C`;
+  $("v-hum").textContent = `${Math.round(state.hum)} %RH`;
+}
+for (const k in sliders) sliders[k].addEventListener("input", () => { state[k] = +sliders[k].value; refreshPanel(); sendInjection(); });
+$("s-conn").addEventListener("change", (e) => {
+  state.connected = e.target.checked; sendInjection();
+  if (mode === "manual") serial(state.connected ? "[MQ7] signal OK" : "[MQ7] FAULT: no signal (12 mV) - CO alarm paused, check AO/VCC wiring");
+});
+document.querySelectorAll("#presets button").forEach((b) => b.addEventListener("click", () => {
+  Object.assign(state, PRESETS[b.dataset.p]); refreshPanel(); sendInjection();
+  serial(`--- scenario: ${b.textContent} ---`);
+}));
+document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
+  const v = VIEWS[b.dataset.view];
+  camera.position.set(...v.pos); controls.target.set(...v.target);
+  document.querySelectorAll("#views button").forEach((x) => x.classList.toggle("on", x === b));
+}));
+// Silence / Test act on the real device in Watch and Drive mode
+async function deviceCommand(command) {
+  try { await postJSON("/api/command", { device_id: target(), command }); serial(`[CMD] sent "${command}" to ${target()}`); }
+  catch (e) { serial(`[CMD] failed: ${e.message}`); }
+}
+$("silence").addEventListener("click", () => {
+  dev.muteUntil = performance.now() + MUTE_MS; dev.testUntil = 0;
+  mode === "manual" ? serial("[ALARM] silenced for 2 min") : deviceCommand("silence");
+});
+$("test").addEventListener("click", () => {
+  dev.testUntil = performance.now() + TEST_MS;
+  mode === "manual" ? serial("[ALARM] test sound (3 s)") : deviceCommand("test");
+});
+
+// sound: one square-wave oscillator, gain switched on and off
+let audio = null, gain = null;
+$("sound").addEventListener("click", () => {
+  if (!audio) {
+    audio = new AudioContext();
+    const osc = audio.createOscillator(); osc.type = "square"; osc.frequency.value = 2700;
+    gain = audio.createGain(); gain.gain.value = 0;
+    osc.connect(gain).connect(audio.destination); osc.start();
+    $("sound").textContent = "🔊 Sound on"; $("sound").classList.add("on");
+  } else if (audio.state === "running") { audio.suspend(); $("sound").textContent = "🔈 Sound off"; $("sound").classList.remove("on"); }
+  else { audio.resume(); $("sound").textContent = "🔊 Sound on"; $("sound").classList.add("on"); }
+});
+
+// fake serial monitor in the firmware's format
+const serialEl = $("serial"), lines = [];
+const clock = () => new Date().toTimeString().slice(0, 8);
+function serial(text) {
+  lines.push(text); if (lines.length > 60) lines.shift();
+  serialEl.textContent = lines.join("\n"); serialEl.scrollTop = serialEl.scrollHeight;
+}
+function statusLine(r) {
+  const co = r ? (r.sensor_fault === "no_signal" ? "no_signal" : (r.co_ppm ?? 0).toFixed(1)) : (dev.fault === "ok" ? dev.coEma.toFixed(1) : dev.fault);
+  const t = r ? r.temp_c : state.temp, h = r ? r.humidity : state.hum, lvl = r ? r.level : dev.level;
+  serial(`${clock()} CO ${co} ppm | ${Number(t).toFixed(1)} C | ${Math.round(h)} %RH | ${lvl} | WiFi 1 MQTT 1 | outbox 0${r && r.simulated ? " | SIMULATED" : ""}`);
+}
+
+// ---------------------------------------------------------------------
+//  Modes:  manual = everything in this page
+//          watch  = follow the real device's readings (read only)
+//          drive  = send the sliders' values to the REAL device: it runs its own alarm logic on them,
+//                   the real buzzer rings and the dashboard reacts (readings marked "simulated").
+//                   The device falls back to its real sensors 60 s after the last update, or at once on Stop.
+// ---------------------------------------------------------------------
+let mode = "manual";
+const target = () => $("target").value;
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function postJSON(url, body, keepalive = false) {
+  let k = sessionStorage.getItem("apiKey");
+  if (!k) { k = prompt("API key (same as API_KEY in server/.env):"); if (!k) throw new Error("no API key"); sessionStorage.setItem("apiKey", k); }
+  const r = await fetch(url, { method: "POST", keepalive, headers: { "Content-Type": "application/json", "X-API-Key": k }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) sessionStorage.removeItem("apiKey");
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+
+let driveTimer = null, lastSent = "";
+function sendInjection(force = false) {
+  if (mode !== "drive" || !target()) return;
+  const body = { device_id: target(), co_ppm: Math.round(state.co), temp_c: state.temp, humidity: Math.round(state.hum), connected: state.connected, seconds: 60 };
+  const sig = JSON.stringify(body);
+  if (!force && sig === lastSent) return;
+  lastSent = sig;
+  clearTimeout(driveTimer);                                   // send at most every 250 ms while dragging
+  driveTimer = setTimeout(() => postJSON("/api/simulate", body)
+    .then((d) => { if (!force) serial(`[SIM] -> ${d.device_id} via ${d.via}: CO ${d.co_ppm} ppm, ${d.temp_c} C, ${d.humidity} %RH${d.connected ? "" : ", MQ-7 unplugged"}`); })
+    .catch((e) => { $("live-msg").textContent = `Drive: could not send (${e.message}).`; }), 250);
+}
+setInterval(() => sendInjection(true), 20000);                 // keep-alive (the device times out after 60 s)
+function stopDriving(keepalive = false) {
+  if (!target()) return;
+  postJSON("/api/simulate/stop", { device_id: target() }, keepalive)
+    .then(() => serial(`[SIM] stopped: ${target()} is back on its real sensors`)).catch(() => {});
+}
+addEventListener("pagehide", () => { if (mode === "drive") stopDriving(true); });
+
+async function loadDevices() {
+  try {
+    const devs = await getJSON("/api/devices"), sel = $("target"), prev = sel.value;
+    const html = devs.map((d) => `<option value="${d.device_id}">${d.device_id}${d.online ? "" : " (offline)"}</option>`).join("");
+    if (sel.innerHTML !== html) {
+      sel.innerHTML = html;
+      const real = devs.find((d) => d.online && !d.device_id.startsWith("sim-"));   // prefer the real, online board
+      sel.value = devs.some((d) => d.device_id === prev) ? prev : (real || devs[0] || {}).device_id || "";
+    }
+  } catch { /* server not reachable */ }
+}
+$("target").addEventListener("change", () => { liveSeq = null; if (mode === "drive") { lastSent = ""; sendInjection(true); } });
+
+const MODE_MSG = {
+  manual: "Manual: move the sliders or pick a scenario. Nothing is sent to the hardware.",
+  watch: "Watch: following the real device's readings (polls the server every 2 s).",
+  drive: "DRIVE: the sliders and scenarios now feed the REAL device. Its buzzer rings and the dashboard reacts. It goes back to its real sensors 60 s after you stop, or press Manual.",
+};
+async function setMode(m) {
+  if (m === mode) return;
+  if (mode === "drive") stopDriving();
+  if (m !== "manual") {
+    await loadDevices();
+    if (!target()) { $("live-msg").textContent = "No device has sent data to the server yet."; return; }
+  }
+  if (m === "drive") {
+    try { await postJSON("/api/simulate", { device_id: target(), co_ppm: Math.round(state.co), temp_c: state.temp, humidity: Math.round(state.hum), connected: state.connected, seconds: 60 }); }
+    catch (e) { $("live-msg").textContent = `Drive: not started (${e.message}).`; return; }
+    lastSent = "";
+    serial(`--- DRIVE mode: the simulator is driving ${target()} ---`);
+  } else serial(m === "watch" ? `--- watching ${target()} ---` : "--- manual mode ---");
+  mode = m; live = m !== "manual"; liveSeq = null;
+  for (const k of ["manual", "watch", "drive"]) $(`mode-${k}`).classList.toggle("on", k === m);
+  document.querySelectorAll("#controls input, #presets button").forEach((el) => (el.disabled = m === "watch"));
+  $("target-row").style.display = m === "manual" ? "none" : "";
+  $("live-msg").textContent = MODE_MSG[m];
+}
+for (const k of ["manual", "watch", "drive"]) $(`mode-${k}`).addEventListener("click", () => setMode(k));
+
+async function pollLive() {
+  if (!live) return;
+  try {
+    const L = await getJSON(`/api/latest?device_id=${encodeURIComponent(target())}`);
+    limits = L.limits;
+    const r = L.reading;
+    if (!r) { $("live-msg").textContent = "The server has no data from this device yet."; return; }
+    if (mode === "watch") {                                   // the scene shows the real room
+      state.co = r.sensor_fault === "no_signal" ? 0 : (r.co_ppm ?? 0);
+      state.temp = r.temp_c ?? state.temp; state.hum = r.humidity ?? state.hum;
+      state.connected = r.sensor_fault !== "no_signal";
+      refreshPanel();
+    }
+    dev.coEma = r.co_ppm ?? NaN; dev.fault = r.sensor_fault || "ok"; dev.heatAlert = !!r.heat_alert;
+    if (r.level !== dev.level) setLevel(r.level);             // the REAL device's decision
+    dev.reasons = r.warnings.length ? r.warnings : ["all readings within the limits"];
+    const age = Math.round(Date.now() / 1000 - r.ts), online = L.device?.online ? "online" : "OFFLINE";
+    if (mode === "drive") $("live-msg").textContent = `${MODE_MSG.drive} · ${L.device_id} ${online}, last reading ${age} s ago${r.simulated ? " (simulated)" : " (waiting for the device to pick up the values…)"}`;
+    else $("live-msg").textContent = `Watch: ${L.device_id} · ${online} · last reading ${age} s ago`;
+    if (r.seq !== liveSeq) { liveSeq = r.seq; statusLine(r); }
+  } catch { $("live-msg").textContent = "Server not reachable. Open this page from the running server (http://localhost:8000/simulator)."; }
+}
+
+// =====================================================================
+//  9. ANIMATION LOOP
+// =====================================================================
+const amt = { fire: 0, smoke: 0, haze: 0, heat: 0 };
+let last = performance.now(), lastEval = 0, lastTen = 0, spawnAcc = 0;
+const ease = (k, target, dt, speed = 3) => (amt[k] += (target - amt[k]) * (1 - Math.exp(-dt * speed)));
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const tmpColor = new THREE.Color();
+
+function spawnPuff() {
+  const s = puffs.find((p) => !p.visible);
+  if (!s) return;
+  const u = s.userData;
+  s.visible = true; u.age = 0; u.life = 6 + Math.random() * 5; u.size = 0.25 + Math.random() * 0.2;
+  s.position.set(JIKO.x + (Math.random() - .5) * .25, 0.75, JIKO.z + (Math.random() - .5) * .25);
+  u.vel.set((Math.random() - .3) * .12, 0.35 + Math.random() * .2, (Math.random() - .3) * .12);
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+  // firmware cycle: every 2 s read + decide, every 10 s heat trend + status line
+  if (!live && now - lastEval >= 2000) {
+    lastEval = now; evaluate();
+    if (now - lastTen >= 10000) { lastTen = now; updateHeatTrend(); statusLine(); }
+  }
+
+  // 1. readings -> 0..1 targets
+  const fireT = clamp01(Math.max((state.co - 4) / 90, (state.temp - 40) / 25));
+  const smokeT = clamp01(state.co / 160 + Math.max(0, state.temp - 45) / 40);
+  const hazeT = clamp01(state.co / 300 + Math.max(0, state.temp - 50) / 50);
+  const heatT = clamp01((state.temp - 38) / 25);
+  // 2. ease towards them
+  ease("fire", fireT, dt, 2); ease("smoke", smokeT, dt, 1.2); ease("haze", hazeT, dt, 0.6); ease("heat", heatT, dt, 2);
+
+  // 3. apply: fire, smoke, room haze, heat glow
+  coalMat.emissiveIntensity = amt.fire * (2.2 + Math.sin(now / 90) * 0.4 + Math.sin(now / 37) * 0.3);
+  fireLight.intensity = amt.fire * (6 + Math.sin(now / 70) * 1.5 + Math.random() * 0.8);
+  flames.forEach((f, i) => {
+    const t = now / 1000 + f.userData.phase, big = 0.15 + amt.fire * 0.45 + Math.max(0, state.temp - 50) / 40;
+    f.material.opacity = amt.fire * (0.65 + Math.sin(t * 9) * 0.2);
+    f.scale.set(big * (0.6 + Math.sin(t * 7) * 0.15), big * (1.3 + Math.sin(t * 11) * 0.3), 1);
+    f.position.set(JIKO.x + f.userData.off[0], 0.5 + f.scale.y * 0.35, JIKO.z + f.userData.off[1]);
+  });
+  spawnAcc += dt * amt.smoke * 26;
+  while (spawnAcc >= 1) { spawnPuff(); spawnAcc--; }
+  for (const s of puffs) {
+    if (!s.visible) continue;
+    const u = s.userData; u.age += dt;
+    if (u.age >= u.life) { s.visible = false; continue; }
+    if (s.position.y > 2.45) { u.vel.y *= 0.9; u.vel.x += (s.position.x > 0 ? 1 : -1) * dt * .05; }   // spreads under the ceiling
+    s.position.addScaledVector(u.vel, dt);
+    const k = u.age / u.life, size = u.size * (1 + k * 4);
+    s.scale.set(size, size, 1);
+    s.material.opacity = Math.sin(Math.PI * k) * (0.18 + amt.smoke * 0.3);
+  }
+  tmpColor.copy(BG_CLEAN).lerp(HAZE, amt.haze);
+  scene.background.copy(tmpColor); scene.fog.color.copy(tmpColor);
+  scene.fog.far = 40 - amt.haze * 32; scene.fog.near = 8 - amt.haze * 7.5;
+  sky.material.color.setHSL(0.58, 0.55 - amt.haze * 0.4, 0.82 - amt.haze * 0.35);
+  heatGlow.material.opacity = amt.heat * (0.25 + Math.sin(now / 300) * 0.08);
+
+  // 4. buzzer: same beep pattern as updateBuzzer() in the firmware
+  const muted = dev.muteUntil > now, testing = dev.testUntil > now, chirping = dev.chirpUntil > now;
+  let beepOn = false;
+  if (chirping) beepOn = (now % 200) < 80;
+  else if (testing) beepOn = Math.floor(now / 250) % 2 === 0;
+  else if (!muted && dev.level === "danger") beepOn = Math.floor(now / 250) % 2 === 0;
+  else if (!muted && dev.level === "warning") beepOn = now % 2000 < 200;
+  if (gain) gain.gain.setTargetAtTime(beepOn ? 0.08 : 0, audio.currentTime, 0.005);
+  const alarming = (dev.level !== "normal" && !muted) || testing;
+  rings.forEach((r) => {
+    r.userData.t = (r.userData.t + dt * (alarming ? 1.4 : 0)) % 1;
+    r.scale.setScalar(1 + r.userData.t * 4);
+    r.material.opacity = alarming ? (1 - r.userData.t) * (beepOn ? 0.9 : 0.4) : 0;
+    r.material.color.set(dev.level === "warning" && !testing ? 0xffb020 : 0xff3030);
+  });
+  alarmLight.color.set(dev.level === "warning" && !testing ? 0xffa020 : 0xff2020);
+  alarmLight.intensity = beepOn ? 2.5 : 0;
+
+  // panel + labels text
+  const lvlEl = $("level");
+  lvlEl.textContent = dev.fault === "no_signal" ? "SENSOR FAULT" : dev.level.toUpperCase();
+  lvlEl.className = dev.fault === "no_signal" ? "fault" : dev.level;
+  $("reasons").innerHTML = (dev.reasons.length ? dev.reasons : ["all readings within the limits"]).map((x) => `<li>${x}</li>`).join("");
+  const coTxt = Number.isNaN(dev.coEma) ? "no signal" : `${dev.coEma.toFixed(1)} ppm`;
+  $("r-co").textContent = `${coTxt} · ${Math.round(state.temp * 10) / 10} °C · ${Math.round(state.hum)} %RH`;
+  $("r-lim").textContent = `warn ${limits.warn_ppm} · danger ${limits.danger_ppm} ppm · heat ${limits.heat_c} °C`;
+  $("r-buzz").textContent = testing ? "test pattern" : muted && dev.level !== "normal" ? "silenced" : dev.level === "danger" ? "fast beeping (250 ms)" : dev.level === "warning" ? "beep every 2 s" : "silent";
+  labels.mq7.el.innerHTML = `MQ-7 · <b>${coTxt}</b>`;
+  labels.dht.el.innerHTML = `DHT22 · <b>${state.temp.toFixed(1)} °C · ${Math.round(state.hum)}%</b>`;
+  labels.buzzer.el.innerHTML = `Buzzer · <b>${beepOn ? "BEEP" : alarming ? "…" : "quiet"}</b>`;
+  labels.esp.el.innerHTML = `${detectorFar ? "Safi-Air detector" : "ESP32-S3 (inside)"} · <b>${dev.fault === "no_signal" ? "FAULT" : dev.level.toUpperCase()}</b>`;
+  labels.jiko.el.innerHTML = `Charcoal jiko · <b>${amt.fire > .05 ? "burning" : "out"}</b> · air ${Math.round(state.co)} ppm`;
+
+  // 5. render
+  controls.update();
+  renderer.render(scene, camera);
+  placeLabels();
+}
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+refreshPanel();
+getJSON("/api/limits").then((l) => (limits = l)).catch(() => serial("(server not reachable: using the default limits)"));
+serial("=== Safi-Air kitchen CO & smoke detector v2.0 (simulated) ===");
+serial("[MQ7] warming up... (skipped in the simulator)");
+setInterval(pollLive, 2000);
+evaluate(); statusLine();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

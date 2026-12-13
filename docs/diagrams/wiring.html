@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Safi-Air wiring</title>
+<style>
+  body { margin: 0; background: #fff; }
+  svg text { font-family: "Segoe UI", Roboto, sans-serif; fill: #1b2430; }
+  .t { font-size: 17px; font-weight: 700; } .s { font-size: 13px; fill: #4d5a68; } .p { font-size: 13px; font-weight: 600; }
+  .box { stroke: #3d4a57; stroke-width: 1.6; }
+  .w { fill: none; stroke-width: 3; stroke-linecap: round; }
+  .v5 { stroke: #d64545; } .v3 { stroke: #e07b00; } .gnd { stroke: #222; } .sig { stroke: #2f6fdb; } .dat { stroke: #1f9d55; } .bz { stroke: #8a3ffc; }
+</style></head><body>
+<svg width="1300" height="700" viewBox="0 0 1300 700" xmlns="http://www.w3.org/2000/svg">
+  <text x="30" y="40" class="t" style="font-size:24px">Safi-Air wiring · ESP32-S3 DevKit</text>
+  <text x="30" y="64" class="s">Pins are set in the SETTINGS block at the top of safi_air_detector.ino (a classic ESP32 uses GPIO34 / 4 / 25 instead).</text>
+
+  <!-- ESP32-S3 -->
+  <rect x="520" y="110" width="260" height="440" rx="12" fill="#14281f" class="box"/>
+  <text x="560" y="150" class="t" style="fill:#fff">ESP32-S3 DevKit</text>
+  <text x="560" y="172" class="s" style="fill:#b8c7bf">USB-C · RGB LED · BOOT = GPIO0</text>
+  <g class="p" style="fill:#fff">
+    <text x="530" y="230" style="fill:#fff">5V (VBUS)</text>
+    <text x="530" y="300" style="fill:#fff">GPIO4 (ADC1_CH3)</text>
+    <text x="530" y="370" style="fill:#fff">GND</text>
+    <text x="770" y="230" text-anchor="end" style="fill:#fff">3V3</text>
+    <text x="770" y="300" text-anchor="end" style="fill:#fff">GPIO5</text>
+    <text x="770" y="440" text-anchor="end" style="fill:#fff">GPIO15</text>
+    <text x="770" y="510" text-anchor="end" style="fill:#fff">GND</text>
+  </g>
+
+  <!-- MQ-7 -->
+  <rect x="60" y="180" width="220" height="230" rx="12" fill="#2a5fb0" class="box"/>
+  <circle cx="170" cy="250" r="42" fill="#b9bfc4" stroke="#6b7278" stroke-width="3"/><circle cx="170" cy="250" r="28" fill="#9aa1a7"/>
+  <text x="80" y="208" class="t" style="fill:#fff">MQ-7 module</text>
+  <text x="80" y="320" class="p" style="fill:#fff">VCC</text><text x="80" y="350" class="p" style="fill:#fff">AO</text><text x="80" y="380" class="p" style="fill:#fff">GND</text>
+
+  <!-- divider -->
+  <rect x="340" y="320" width="80" height="22" fill="#f4e3c3" stroke="#8a6a3a"/><text x="352" y="336" class="s" style="fill:#1b2430">10 kΩ</text>
+  <rect x="440" y="388" width="22" height="70" fill="#f4e3c3" stroke="#8a6a3a"/><text x="470" y="430" class="s">20 kΩ</text>
+  <text x="140" y="580" class="s">voltage divider: AO (0–5 V) → GPIO4 (0–3.3 V)</text>
+  <text x="140" y="598" class="s">set ADC_DIVIDER_RATIO 1.5 (1.0 if AO is wired straight)</text>
+
+  <path d="M130 316 H110 V150 H490 V226 H518" class="w v5"/>
+  <path d="M110 346 H340" class="w sig"/><path d="M420 331 H450 V296 H518" class="w sig"/>
+  <path d="M450 331 V388" class="w sig"/><path d="M451 458 V530" class="w gnd"/>
+  <path d="M120 376 V530 H500 V366 H518" class="w gnd"/>
+
+  <!-- DHT22 -->
+  <rect x="1010" y="160" width="190" height="170" rx="10" fill="#f4f4f0" class="box"/>
+  <g fill="#23262a"><rect x="1040" y="190" width="10" height="14"/><rect x="1065" y="190" width="10" height="14"/><rect x="1090" y="190" width="10" height="14"/><rect x="1040" y="215" width="10" height="14"/><rect x="1065" y="215" width="10" height="14"/><rect x="1090" y="215" width="10" height="14"/></g>
+  <text x="1120" y="210" class="t">DHT22</text>
+  <text x="1030" y="262" class="p">VCC (+)</text><text x="1030" y="290" class="p">DATA</text><text x="1030" y="318" class="p">GND (−)</text>
+  <rect x="900" y="250" width="60" height="18" fill="#f4e3c3" stroke="#8a6a3a"/><text x="895" y="264" class="s" text-anchor="end">10 kΩ pull-up</text>
+  <path d="M782 226 H980 V258 H1028" class="w v3"/>
+  <path d="M782 296 H1028" class="w dat"/>
+  <path d="M930 250 V226" class="w v3"/><path d="M930 268 V296" class="w dat"/>
+  <path d="M1020 314 H990 V506 H782" class="w gnd"/>
+
+  <!-- buzzer -->
+  <rect x="1010" y="400" width="190" height="150" rx="10" fill="#1d1f22" class="box"/>
+  <circle cx="1105" cy="450" r="30" fill="#0c0d0e" stroke="#444"/><circle cx="1105" cy="450" r="6" fill="#000"/>
+  <text x="1030" y="508" class="t" style="fill:#fff">Buzzer</text>
+  <text x="1030" y="530" class="p" style="fill:#fff">+ / I/O     − / GND</text>
+  <path d="M782 436 H1008" class="w bz"/>
+  <path d="M782 506 H1008" class="w gnd"/>
+  <text x="800" y="462" class="s">active buzzer (BUZZER_PASSIVE 0)</text>
+  <text x="800" y="585" class="s">passive buzzer: set BUZZER_PASSIVE 1</text><text x="800" y="603" class="s">low-trigger module: set BUZZER_ACTIVE_LOW 1</text>
+
+  <!-- legend -->
+  <g transform="translate(60,640)">
+    <path d="M0 0 H30" class="w v5"/><text x="38" y="5" class="s">5 V</text>
+    <path d="M90 0 H120" class="w v3"/><text x="128" y="5" class="s">3.3 V</text>
+    <path d="M190 0 H220" class="w gnd"/><text x="228" y="5" class="s">GND</text>
+    <path d="M280 0 H310" class="w sig"/><text x="318" y="5" class="s">analog</text>
+    <path d="M380 0 H410" class="w dat"/><text x="418" y="5" class="s">data</text>
+    <path d="M470 0 H500" class="w bz"/><text x="508" y="5" class="s">buzzer</text>
+  </g>
+  <text x="60" y="682" class="s">All grounds are common. Never feed MQ-7 AO (up to 5 V) straight into a GPIO in the final build: the ESP32-S3 pin limit is 3.6 V.</text>
+</svg>
+</body></html>

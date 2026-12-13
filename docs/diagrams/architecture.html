@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Safi-Air architecture</title>
+<style>
+  body { margin: 0; background: #fff; font-family: "Segoe UI", Roboto, sans-serif; }
+  svg text { font-family: "Segoe UI", Roboto, sans-serif; fill: #1b2430; }
+  .t { font-size: 17px; font-weight: 700; } .s { font-size: 13px; fill: #4d5a68; } .a { font-size: 12.5px; fill: #1b2430; }
+  .box { fill: #fff; stroke: #3d4a57; stroke-width: 1.6; rx: 10; }
+  .card { fill: #f3e6d3; stroke: #a37a4c; } .srv { fill: #eaf1ff; stroke: #2f6fdb; } .ui { fill: #eaf8ef; stroke: #1f9d55; } .brk { fill: #fff4dc; stroke: #d98a00; }
+  .ln { stroke: #3d4a57; stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .mq { stroke: #d98a00; } .ht { stroke: #2f6fdb; } .dn { stroke: #b3412f; stroke-dasharray: 7 5; }
+</style></head><body>
+<svg width="1400" height="760" viewBox="0 0 1400 760" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d4a57"/></marker>
+  </defs>
+  <text x="30" y="40" class="t" style="font-size:24px">Safi-Air: kitchen CO &amp; smoke detector · system architecture</text>
+  <text x="30" y="64" class="s">Edge (decides the alarm) → two protocols (MQTT + HTTP) → cloud server (stores, analyses) → dashboard and 3D simulator</text>
+
+  <!-- device -->
+  <rect x="30" y="100" width="380" height="560" class="box card"/>
+  <text x="50" y="130" class="t">Safi-Air device (cardboard box)</text>
+  <text x="50" y="150" class="s">mounted in the kitchen, 1.5–3 m from the jiko / cooker</text>
+  <rect x="50" y="170" width="160" height="66" class="box"/><text x="62" y="196" class="t" style="font-size:15px">MQ-7</text><text x="62" y="216" class="s">CO, analog → GPIO4</text>
+  <rect x="230" y="170" width="160" height="66" class="box"/><text x="242" y="196" class="t" style="font-size:15px">DHT22</text><text x="242" y="216" class="s">temp + RH → GPIO5</text>
+  <rect x="50" y="260" width="340" height="180" class="box" style="stroke-width:2.2"/>
+  <text x="66" y="288" class="t">ESP32-S3 firmware</text>
+  <text x="66" y="312" class="a">• trimmed-mean ADC → Rs/R0 → ppm → EMA filter</text>
+  <text x="66" y="334" class="a">• sensor-fault checks (unplugged / over range)</text>
+  <text x="66" y="356" class="a">• isAlarm(): limits + hysteresis + 3-sample confirm</text>
+  <text x="66" y="378" class="a">• heat-rise fusion (DHT22)</text>
+  <text x="66" y="400" class="a">• non-blocking loop() with millis() timer gates</text>
+  <text x="66" y="422" class="a">• Wi-Fi setup hotspot · UDP server discovery</text>
+  <rect x="50" y="464" width="160" height="70" class="box"/><text x="62" y="490" class="t" style="font-size:15px">Buzzer</text><text x="62" y="510" class="s">GPIO15 · beep patterns</text><text x="62" y="526" class="s">works with no Wi-Fi</text>
+  <rect x="230" y="464" width="160" height="70" class="box"/><text x="242" y="490" class="t" style="font-size:15px">LittleFS flash</text><text x="242" y="510" class="s">daily CSV logs (7 days)</text><text x="242" y="526" class="s">offline outbox (CRC)</text>
+  <rect x="50" y="558" width="340" height="80" class="box"/><text x="62" y="584" class="t" style="font-size:15px">Preferences (NVS)</text><text x="62" y="606" class="s">R0 calibration · limits from server · server URL</text><text x="62" y="624" class="s">API key · MQTT topic · sequence number</text>
+  <path d="M130 236 V258" class="ln"/><path d="M310 236 V258" class="ln"/><path d="M130 440 V462" class="ln"/><path d="M310 440 V462" class="ln"/>
+
+  <!-- broker -->
+  <rect x="520" y="150" width="300" height="150" class="box brk"/>
+  <text x="540" y="180" class="t">MQTT broker</text><text x="540" y="200" class="s">broker.hivemq.com:1883 (protocol 1)</text>
+  <text x="540" y="226" class="a">↑ …/telemetry · …/alert · …/status (LWT)</text>
+  <text x="540" y="248" class="a">↓ …/cmd   silence · test · calibrate · inject</text>
+  <text x="540" y="270" class="a">↓ …/limits (retained)</text>
+  <text x="540" y="290" class="s">base: meru/cic3350/groupXX/&lt;device&gt;</text>
+
+  <!-- server -->
+  <rect x="930" y="100" width="440" height="400" class="box srv"/>
+  <text x="950" y="130" class="t">Server: server/app.py (Python Flask)</text>
+  <text x="950" y="150" class="s">laptop or cloud VM · one file per job</text>
+  <rect x="950" y="166" width="190" height="96" class="box"/><text x="962" y="190" class="t" style="font-size:15px">MQTT ingest</text><text x="962" y="210" class="s">background thread</text><text x="962" y="228" class="s">validates + de-duplicates</text><text x="962" y="246" class="s">(device_id, seq)</text>
+  <rect x="950" y="280" width="190" height="96" class="box"/><text x="962" y="304" class="t" style="font-size:15px">REST API</text><text x="962" y="324" class="s">/api/readings, /batch</text><text x="962" y="342" class="s">/latest /history /limits</text><text x="962" y="360" class="s">/simulate /command …</text>
+  <rect x="1160" y="166" width="190" height="96" class="box"/><text x="1172" y="190" class="t" style="font-size:15px">SQLite</text><text x="1172" y="210" class="s">readings · alerts</text><text x="1172" y="228" class="s">settings (limits)</text><text x="1172" y="246" class="s">WAL mode</text>
+  <rect x="1160" y="280" width="190" height="96" class="box"/><text x="1172" y="304" class="t" style="font-size:15px">analytics.py</text><text x="1172" y="324" class="s">8-h TWA · trend · z-score</text><text x="1172" y="342" class="s">"When is CO highest?"</text><text x="1172" y="360" class="s">peak model + forecast</text>
+  <rect x="950" y="394" width="400" height="86" class="box"/><text x="962" y="418" class="t" style="font-size:15px">UDP discovery responder (port 4210)</text><text x="962" y="440" class="s">device broadcasts SAFIAIR_DISCOVER → server answers</text><text x="962" y="458" class="s">SAFIAIR_SERVER 8000, so the laptop IP may change freely</text>
+
+  <path d="M1140 214 H1158" class="ln"/><path d="M1140 328 H1158" class="ln"/><path d="M1045 264 V278" class="ln"/>
+  <!-- UIs -->
+  <rect x="930" y="540" width="210" height="160" class="box ui"/>
+  <text x="946" y="568" class="t">Dashboard</text><text x="946" y="588" class="s">dashboard.html · polls 3 s</text>
+  <text x="946" y="612" class="a">live cards · charts</text><text x="946" y="632" class="a">warnings · alert log</text><text x="946" y="652" class="a">limits form · commands</text><text x="946" y="672" class="a">peak-time model</text>
+  <rect x="1160" y="540" width="210" height="160" class="box ui"/>
+  <text x="1176" y="568" class="t">3D simulator</text><text x="1176" y="588" class="s">simulator.html · Three.js</text>
+  <text x="1176" y="612" class="a">Manual: logic in browser</text><text x="1176" y="632" class="a">Watch: follow the device</text><text x="1176" y="652" class="a" style="fill:#b3412f;font-weight:600">Drive: injects values</text><text x="1176" y="672" class="a" style="fill:#b3412f">into the REAL device</text>
+
+  <!-- arrows -->
+  <path d="M410 300 C470 300 470 210 518 210" class="ln mq"/><text x="416" y="318" class="a" style="fill:#b06e00">MQTT</text>
+  <path d="M820 200 H948" class="ln mq"/><text x="836" y="190" class="a" style="fill:#b06e00">subscribe</text>
+  <path d="M948 236 H822" class="ln dn"/><text x="836" y="256" class="a" style="fill:#b3412f">cmd / limits / inject</text>
+  <path d="M520 270 C470 270 470 380 412 380" class="ln dn"/>
+  <path d="M410 410 C640 410 800 318 948 318" class="ln ht"/><text x="520" y="376" class="a" style="fill:#2f6fdb">HTTP POST (protocol 2): fallback + outbox batch upload</text>
+  <path d="M948 350 C800 350 640 450 412 450" class="ln dn"/><text x="560" y="470" class="a" style="fill:#b3412f">reply: limits (+ inject when MQTT is down)</text>
+  <path d="M412 520 C640 560 800 470 948 450" class="ln" style="stroke:#7a8794;stroke-dasharray:3 4"/><text x="560" y="545" class="a" style="fill:#4d5a68">UDP broadcast: find the server</text>
+  <path d="M1035 538 V502" class="ln ht"/><path d="M1265 538 V502" class="ln ht"/>
+  <text x="1046" y="524" class="s">GET</text><text x="1256" y="524" class="s" text-anchor="end">GET · POST /simulate</text>
+</svg>
+</body></html>
